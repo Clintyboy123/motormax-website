@@ -1,0 +1,16 @@
+# Netlify: publish the static site as-is (no build step)
+[build]
+  publish = "site"
+  command = ""
+
+# Client preview: keep it out of Google and other search engines (remove for launch)
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+# Rendered frames and audio are versioned with ?v=, so they can be cached hard
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

@@ -1,0 +1,412 @@
+import { SITE, STATIONS, SERVICES } from './content.js';
+import { initMusic } from './music.js?v=3';
+
+const QA = new URLSearchParams(location.search).has('qa');
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+/* ---------- house curve: cubic-bezier(0.16, 1, 0.3, 1) ---------- */
+function bezier(x1, y1, x2, y2) {
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+  const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  const sx = t => ((ax * t + bx) * t + cx) * t;
+  const sy = t => ((ay * t + by) * t + cy) * t;
+  const dx = t => (3 * ax * t + 2 * bx) * t + cx;
+  return x => {
+    if (x <= 0) return 0; if (x >= 1) return 1;
+    let t = x;
+    for (let i = 0; i < 8; i++) { const e = sx(t) - x; if (Math.abs(e) < 1e-5) break; const d = dx(t); if (Math.abs(d) < 1e-6) break; t -= e / d; }
+    return sy(t);
+  };
+}
+const ease = bezier(0.16, 1, 0.3, 1);
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/* ---------- content ---------- */
+function noWidow(el) {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let last = null; while (walker.nextNode()) if (walker.currentNode.nodeValue.trim()) last = walker.currentNode;
+  if (last) last.nodeValue = last.nodeValue.replace(/\s+(\S+)\s*$/, ' $1');
+}
+
+function renderContent() {
+  $$('[data-phone]').forEach(el => (el.textContent = SITE.phone));
+  $$('[data-phone-href]').forEach(el => (el.href = SITE.phoneHref));
+  $$('[data-email]').forEach(el => (el.textContent = SITE.email));
+  $$('[data-email-href]').forEach(el => (el.href = SITE.emailHref));
+  $$('[data-facebook]').forEach(el => (el.href = SITE.facebook));
+  $('[data-address]').innerHTML = SITE.address.join('<br>');
+  $('[data-hours]').textContent = SITE.hours;
+  $('[data-year]').textContent = `© ${new Date().getFullYear()}`;
+  $('[data-map]').src = `https://maps.google.com/maps?q=${encodeURIComponent(SITE.mapQuery)}&z=16&output=embed`;
+
+  $('[data-stations]').outerHTML = STATIONS.map((s, i) => `
+    <div class="panel ${i % 2 ? 'panel--right' : ''}" data-panel="${i + 1}">
+      <p class="eyebrow"><span class="eyebrow__rule"></span>Angle 0${i + 1} · ${s.label}</p>
+      <h2 class="h2">${s.title}</h2>
+      <ul class="station__list">${s.items.map(t => `<li>${t}</li>`).join('')}</ul>
+    </div>`).join('');
+
+  $('[data-services]').innerHTML = SERVICES.map((t, i) => `
+    <li class="service reveal"><span class="service__n">${String(i + 1).padStart(2, '0')}</span><span class="service__t">${t}</span></li>`).join('');
+
+  $$('p, li, dd, .h2').forEach(el => { if (!el.closest('.eyebrow')) noWidow(el); });
+
+  // "every angle." lights up letter by letter (screen readers get the words, not the letters)
+  $$('[data-lit]').forEach(el => {
+    const text = el.textContent.replace(/\s+/g, ' ').trim(); // no-widow may already have made the space non-breaking
+    let i = 0;
+    el.innerHTML = `<span class="sr-only">${text}</span><span aria-hidden="true">${[...text].map(ch =>
+      ch === ' ' ? '\u00A0' : `<span class="lit__c" style="--i:${i++}">${ch}</span>`).join('')}</span>`;
+  });
+}
+
+/* ---------- smooth scroll ---------- */
+let lenis = null;
+function initScroll() {
+  if (REDUCED || !window.Lenis) return;
+  lenis = new window.Lenis({ lerp: 0.085, wheelMultiplier: 0.9, smoothWheel: true });
+  const raf = t => { lenis.raf(t); requestAnimationFrame(raf); };
+  requestAnimationFrame(raf);
+}
+function scrollToY(y) {
+  if (lenis) lenis.scrollTo(y, { duration: 2.4, easing: ease });
+  else window.scrollTo({ top: y, behavior: REDUCED ? 'auto' : 'smooth' });
+}
+
+/* ---------- the walk-around ---------- */
+// The car is a Cycles turntable rendered from the Blender file (render/setup_turntable.py):
+// 433 transparent frames, 0.83° apart; the car keeps turning while the camera changes height between six stops.
+// Each frame is cropped to the car + shadow; frames.json holds every crop box in full-frame (1600×1000) pixels.
+const FRAMES = { count: 433, stops: [0, 36, 153, 228, 324, 432], version: 7, full: [1600, 1000], crops: null };
+// Scroll feel: the car turns at one even speed per degree, and eases (never stops) around each stop so the copy can be read.
+// SLOW = how much slower it turns at a stop (4 → 5× slower), SPREAD = how many frames the slow-down takes to blend in and out.
+const FEEL = { SLOW: 4, SPREAD: 13.5, SHOW: 7.5, FADE: 10.5, DAMP: 0.1 };
+// Where the frame sits on screen at each stop. x = centre offset (share of width), y = centre (share of height), s = size.
+const PLACE = {
+  desktop: [
+    { x:  0.235, y: 0.53, s: 1.00 }, // hero 3/4 front
+    { x:  0.22, y: 0.52, s: 1.00 },  // front
+    { x: -0.215, y: 0.53, s: 0.80 }, // side
+    { x:  0.22, y: 0.52, s: 1.00 },  // rear 3/4
+    { x: -0.215, y: 0.52, s: 0.80 }, // above
+    { x:  0.00, y: 0.66, s: 0.92 },  // close, under the headline
+  ],
+  phone: [
+    { x: 0, y: 0.27, s: 1.0 },  // hero
+    { x: 0, y: 0.25, s: 1.0 },  // front
+    { x: 0, y: 0.25, s: 0.78 }, // side
+    { x: 0, y: 0.25, s: 1.0 },  // rear
+    { x: 0, y: 0.25, s: 0.80 }, // above
+    { x: 0, y: 0.27, s: 1.0 },  // close
+  ],
+};
+const STATION_NAMES = ['Scroll to turn', ...STATIONS.map(s => s.label), 'Free quote'];
+const STOP_YAW = [0, 30, 128, 190, 270, 360];
+const smooth = t => t * t * (3 - 2 * t);
+
+// Scroll ↔ frame table. Scroll needed per frame = 1 + SLOW·Σ gaussian(stop), so the car's speed changes
+// continuously: no lurch when it leaves a stop, no jolt when it reaches one.
+function buildMap() {
+  const step = 0.25, n = Math.round((FRAMES.count - 1) / step) + 1;
+  const F = new Float32Array(n), C = new Float32Array(n);
+  let acc = 0;
+  for (let j = 0; j < n; j++) {
+    const f = j * step; F[j] = f;
+    let rho = 1;
+    for (const s of FRAMES.stops) rho += FEEL.SLOW * Math.exp(-(((f - s) / FEEL.SPREAD) ** 2));
+    if (j) acc += rho * step;
+    C[j] = acc;
+  }
+  for (let j = 0; j < n; j++) C[j] /= acc;
+  return {
+    toFrame(p) { // scroll progress 0..1 → frame position
+      let lo = 0, hi = n - 1;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; (C[m] <= p ? (lo = m) : (hi = m)); }
+      const t = C[hi] > C[lo] ? (p - C[lo]) / (C[hi] - C[lo]) : 0;
+      return F[lo] + (F[hi] - F[lo]) * clamp(t);
+    },
+    toScroll(f) { const j = Math.round(f / step); return C[Math.min(n - 1, Math.max(0, j))]; },
+  };
+}
+
+function initWalkaround() {
+  const hero = $('.hero');
+  const stage = $('[data-stage]');
+  const canvas = $('[data-canvas]');
+  const ctx = canvas.getContext('2d');
+  const panels = $$('[data-panel]').sort((a, b) => a.dataset.panel - b.dataset.panel);
+  const degEl = $('[data-deg]'), barEl = $('[data-bar]'), nameEl = $('[data-stationname]');
+  const S = FRAMES.stops, N = S.length - 1;
+  const map = buildMap();
+  if (QA) window.__stopP = S.map(f => map.toScroll(f));
+  let W = 0, H = 0, dpr = 1, layout = 'desktop', set = '';
+  let p = 0, fd = 0, still = 0, dirty = true, last = performance.now(), visible = true, gen = 0;
+
+  /* frames: hero frame first, then the stops, then coarse-to-fine so the turn gets smoother as it loads */
+  let imgs = new Array(FRAMES.count);
+  let loaded = new Uint8Array(FRAMES.count);
+  const src = i => `assets/frames/${set}/${String(i).padStart(4, '0')}.webp?v=${FRAMES.version}`;
+  function load(i, g) {
+    return new Promise(res => {
+      const im = new Image(); im.decoding = 'async';
+      im.onload = () => {
+        // decode off the main thread before the first draw, so scrolling never waits on it
+        const done = () => { if (g === gen) { imgs[i] = im; loaded[i] = 1; dirty = true; } res(); };
+        (im.decode ? im.decode() : Promise.resolve()).then(done, done);
+      };
+      im.onerror = () => res();
+      im.src = src(i);
+    });
+  }
+  async function loadAll() {
+    const g = ++gen;
+    imgs = new Array(FRAMES.count); loaded = new Uint8Array(FRAMES.count);
+    if (!FRAMES.crops) {
+      try { FRAMES.crops = (await (await fetch(`assets/frames/frames.json?v=${FRAMES.version}`)).json()).crops; }
+      catch (e) { FRAMES.crops = []; }
+    }
+    await load(0, g);
+    document.documentElement.classList.add('is-ready');
+    const all = Array.from({ length: FRAMES.count }, (_, i) => i);
+    const order = [...S, ...[12, 6, 3, 1].flatMap(m => all.filter(i => i % m === 0))].filter((v, i, a) => a.indexOf(v) === i && v !== 0);
+    let k = 0;
+    const worker = async () => { while (k < order.length && g === gen) { const i = order[k++]; await load(i, g); } };
+    await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+  }
+  function nearestLoaded(i) {
+    for (let d = 0; d < FRAMES.count; d++) {
+      if (i - d >= 0 && loaded[i - d]) return i - d;
+      if (i + d < FRAMES.count && loaded[i + d]) return i + d;
+    }
+    return -1;
+  }
+
+  function resize() {
+    const w = stage.clientWidth, h = stage.clientHeight, d = Math.min(window.devicePixelRatio || 1, 2);
+    if (w === W && h === H && d === dpr && set) return; // phone URL bar show/hide: nothing to do
+    W = w; H = h;
+    layout = W < 768 || W / H < 1.05 ? 'phone' : 'desktop';
+    document.documentElement.dataset.layout = layout;
+    dpr = d;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    const want = (layout === 'phone' ? W * 1.3 : Math.min(W * 0.8, H * 1.3)) * dpr;
+    const nextSet = want > 1200 ? 'lg' : 'sm'; // phones (even at 2–3× DPR) stay on the light set
+    const forced = QA && new URLSearchParams(location.search).get('set');
+    if ((forced || nextSet) !== set) { set = forced || nextSet; loadAll(); }
+    dirty = true;
+  }
+
+  const scrollProgress = () => clamp((scrollY - hero.offsetTop) / (hero.offsetHeight - innerHeight));
+  const segOf = f => { let i = 0; while (i < N - 1 && f >= S[i + 1]) i++; return i; };
+
+  function draw(f) {
+    const i = segOf(f), u = smooth(clamp((f - S[i]) / (S[i + 1] - S[i])));
+    const P = PLACE[layout], a = P[i], b = P[i + 1];
+    const x = lerp(a.x, b.x, u), y = lerp(a.y, b.y, u), sc = lerp(a.s, b.s, u);
+    // the render is 16:10 and the car fills about two thirds of its width
+    let w = layout === 'phone' ? W * 1.3 : Math.min(W * 0.8, H * 1.3);
+    w *= sc; const h = w / 1.6;
+    const left = W * (0.5 + x) - w / 2, top = H * y - h / 2, k = w / FRAMES.full[0];
+    const f0 = Math.floor(f), t = f - f0;
+    const A = nearestLoaded(f0), B = Math.min(FRAMES.count - 1, f0 + 1);
+    const put = n => {
+      const c = FRAMES.crops && FRAMES.crops[n];
+      if (c) ctx.drawImage(imgs[n], left + c[0] * k, top + c[1] * k, c[2] * k, c[3] * k);
+      else ctx.drawImage(imgs[n], left, top, w, h);
+    };
+    ctx.clearRect(0, 0, W, H);
+    if (A >= 0) {
+      ctx.globalAlpha = 1; put(A);
+      // short dissolve into the next frame (0.83° away): crisp frames most of the time, never a hard jump
+      const tt = smooth(clamp((t - 0.25) / 0.5));
+      if (tt > 0.005 && A === f0 && loaded[B] && B !== A) { ctx.globalAlpha = tt; put(B); ctx.globalAlpha = 1; }
+    }
+    const fi = clamp((f - S[i]) / (S[i + 1] - S[i]));
+    return lerp(STOP_YAW[i], STOP_YAW[i + 1], fi);
+  }
+
+  // copy for each stop is fully shown within SHOW frames of it and fades out over the next FADE frames
+  function panelsAt(f) {
+    panels.forEach((el, i) => {
+      const d = f - S[i];
+      const o = 1 - smooth(clamp((Math.abs(d) - FEEL.SHOW) / FEEL.FADE));
+      const blur = (1 - o) * 14, y = clamp(d / (FEEL.SHOW + FEEL.FADE), -1, 1) * -48;
+      el.style.opacity = o.toFixed(3);
+      el.style.filter = o > 0.995 ? 'none' : `blur(${blur.toFixed(1)}px)`;
+      const base = el.classList.contains('panel--close') && layout !== 'phone' ? 'translateX(-50%)' : (layout === 'phone' ? '' : 'translateY(-50%)');
+      el.style.transform = `${base} translateY(${y.toFixed(1)}px)`;
+      el.classList.toggle('is-on', o > 0.6);
+      // lit headings play once the slide has arrived, and reset once it has gone, so they replay on every visit
+      if (o > 0.97) el.classList.add('is-lit'); else if (o < 0.2) el.classList.remove('is-lit');
+    });
+  }
+
+  function frame(now) {
+    const dt = Math.min(64, now - last); last = now;
+    const target = scrollProgress();
+    const k = REDUCED ? 1 : 1 - Math.pow(1 - FEEL.DAMP, dt / 16.67); // frame-rate independent damping
+    const next = p + (target - p) * k;
+    if (Math.abs(next - p) > 1e-6) { p = next; dirty = true; still = 0; } else still += dt;
+    // once scrolling has stopped for a moment, settle on the nearest whole frame so the car never rests on a blend
+    const fT = still > 120 ? Math.round(map.toFrame(p)) : map.toFrame(p);
+    const nf = fd + (fT - fd) * (REDUCED ? 1 : 1 - Math.pow(1 - 0.22, dt / 16.67));
+    if (Math.abs(nf - fd) > 1e-4) { fd = nf; dirty = true; } else if (fd !== fT) { fd = fT; dirty = true; }
+    if (dirty && visible) {
+      const f = fd;
+      const t0 = performance.now();
+      const yaw = draw(f);
+      if (QA) (window.__trace = window.__trace || []).push([+now.toFixed(1), +p.toFixed(5), +f.toFixed(4), scrollY, +(performance.now() - t0).toFixed(2)]);
+      panelsAt(f);
+      degEl.textContent = String(Math.round(yaw) % 360).padStart(3, '0') + '°';
+      barEl.style.transform = `scaleX(${p.toFixed(4)})`;
+      let near = 0; S.forEach((s, i) => { if (Math.abs(f - s) < Math.abs(f - S[near])) near = i; });
+      nameEl.textContent = STATION_NAMES[near];
+      dirty = false;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; dirty = true; }).observe(stage);
+  addEventListener('resize', resize);
+  resize();
+  requestAnimationFrame(frame);
+
+  /* ---------- slide snapping: one gesture = one angle, so no copy is ever scrolled past ---------- */
+  const SNAP = { DURATION: 4, UNLOCK: 0.9, QUIET: 200, SWIPE: 24, IDLE: 220 };
+  const stopY = i => hero.offsetTop + (hero.offsetHeight - innerHeight) * map.toScroll(S[i]);
+  const heroEnd = () => hero.offsetTop + hero.offsetHeight - innerHeight;
+  const inHero = () => scrollY >= hero.offsetTop - 1 && scrollY <= heroEnd() + 1;
+  let slide = 0, moving = false, startedAt = 0, lastWheel = 0, idleTimer = 0, glideId = 0;
+  const nearestSlide = () => { let b = 0; S.forEach((_, i) => { if (Math.abs(scrollY - stopY(i)) < Math.abs(scrollY - stopY(b))) b = i; }); return b; };
+
+  function glide(y, onDone) {
+    moving = true; startedAt = performance.now();
+    const done = () => { moving = false; onDone && onDone(); };
+    if (lenis) { lenis.scrollTo(y, { duration: REDUCED ? 0 : SNAP.DURATION, easing: ease, force: true, onComplete: done }); return; }
+    // no Lenis (reduced motion): jump; otherwise run the same 4 s house curve by hand
+    if (REDUCED) { window.scrollTo(0, y); done(); return; }
+    const from = scrollY, t0 = performance.now(), id = ++glideId;
+    (function tick(t) {
+      if (id !== glideId) return;
+      const k = Math.min(1, (t - t0) / (SNAP.DURATION * 1000));
+      window.scrollTo(0, from + (y - from) * ease(k));
+      k < 1 ? requestAnimationFrame(tick) : done();
+    })(t0);
+  }
+  function goTo(i) {
+    if (i < 0) return;
+    if (i > N) { glide($('#specialists').getBoundingClientRect().top + scrollY); slide = N; return; } // past the last slide: on to the page
+    slide = i; glide(stopY(i));
+  }
+  // can the next step start? (lets the turn mostly finish, and waits out trackpad momentum)
+  const ready = now => !moving || (now - startedAt) / 1000 > SNAP.UNLOCK;
+  // between the last slide and the next section, the first scroll up glides straight back to the last slide
+  const specTop = () => $('#specialists').getBoundingClientRect().top + scrollY;
+  const inReentry = () => scrollY > heroEnd() + 1 && scrollY <= specTop() + 1;
+  const owns = dir => inHero() || (dir < 0 && inReentry());
+  function step(dir) {
+    if (inReentry()) { goTo(N); return; }
+    if (!moving) slide = nearestSlide();
+    goTo(slide + dir);
+  }
+  document.addEventListener('wheel', e => {
+    if (e.ctrlKey) return; // ctrl = pinch zoom
+    const dir = Math.sign(e.deltaY); if (!dir || !owns(dir)) return;
+    e.preventDefault(); e.stopPropagation(); // keep Lenis and the browser out of it
+    const now = performance.now(), quiet = now - lastWheel > SNAP.QUIET;
+    lastWheel = now;
+    if (quiet && ready(now)) step(dir);
+  }, { capture: true, passive: false });
+
+  // Touch: Lenis cancels any running scroll animation on every touch event, so while a swipe belongs to the
+  // walk-around it is stopped here (capture phase) and never reaches Lenis.
+  let touchY = null, touched = false;
+  document.addEventListener('touchstart', e => {
+    touchY = inHero() || inReentry() ? e.touches[0].clientY : null; touched = false;
+    if (touchY !== null) e.stopPropagation();
+  }, { capture: true, passive: true });
+  document.addEventListener('touchmove', e => {
+    if (touchY === null) return;
+    const dy = touchY - e.touches[0].clientY;
+    // below the hero, a fresh swipe on down the page is plain native scroll (a swipe that already started a glide stays ours)
+    if (!touched && !inHero() && dy > 0) { touchY = null; return; }
+    e.preventDefault(); e.stopPropagation(); // the swipe is ours
+    if (!touched && Math.abs(dy) > SNAP.SWIPE && ready(performance.now())) { touched = true; step(Math.sign(dy)); }
+  }, { capture: true, passive: false });
+  document.addEventListener('touchend', e => { if (touchY !== null) e.stopPropagation(); touchY = null; }, { capture: true, passive: true });
+
+  document.addEventListener('keydown', e => {
+    if (e.target.closest('input, textarea, select, [contenteditable]')) return;
+    const dir = { ArrowDown: 1, PageDown: 1, ' ': e.shiftKey ? -1 : 1, ArrowUp: -1, PageUp: -1 }[e.key];
+    if (!dir || !owns(dir)) return;
+    e.preventDefault();
+    if (ready(performance.now())) step(dir);
+  });
+
+  // scrollbar drag, reload or find-in-page left us between slides: settle on the nearest one
+  addEventListener('scroll', () => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (moving || !inHero()) return;
+      const i = nearestSlide();
+      if (Math.abs(scrollY - stopY(i)) > 2) { slide = i; glide(stopY(i)); }
+    }, SNAP.IDLE);
+  }, { passive: true });
+
+  // "Take the walk-around" lands on the first angle
+  $$('a[href="#walkaround"]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); goTo(1); }));
+  if (QA) window.__snap = { goTo, stopY, get slide() { return slide; }, get moving() { return moving; } };
+}
+
+/* ---------- chrome ---------- */
+function initChrome() {
+  const nav = $('[data-nav]'), toTop = $('[data-totop]'), hero = $('.hero');
+  let lastY = scrollY;
+  const onScroll = () => {
+    const y = scrollY, heroEnd = hero.offsetTop + hero.offsetHeight - innerHeight;
+    nav.classList.toggle('is-solid', y > heroEnd - 10);
+    nav.classList.toggle('is-hidden', y > 200 && y > lastY + 4);
+    if (y < lastY - 4) nav.classList.remove('is-hidden');
+    toTop.classList.toggle('is-on', y > heroEnd);
+    lastY = y;
+  };
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+
+  $$('a[href^="#"]').forEach(a => {
+    const id = a.getAttribute('href');
+    if (id === '#walkaround' || id.length < 2) return;
+    a.addEventListener('click', e => {
+      const t = $(id); if (!t) return; e.preventDefault();
+      scrollToY(id === '#top' ? 0 : t.getBoundingClientRect().top + scrollY - (id === '#top' ? 0 : 0));
+    });
+  });
+
+  const io = new IntersectionObserver(entries => entries.forEach(en => {
+    if (en.isIntersecting) { en.target.classList.add('is-in'); io.unobserve(en.target); }
+  }), { rootMargin: '0px 0px -10% 0px' });
+  $$('.reveal').forEach((el, i) => {
+    // siblings in a list stagger gently
+    const sib = el.parentElement ? [...el.parentElement.children].indexOf(el) : 0;
+    el.style.transitionDelay = `${Math.min(sib, 8) * 0.12}s`;
+    io.observe(el);
+  });
+}
+
+/* ---------- boot ---------- */
+if (history.scrollRestoration) history.scrollRestoration = 'manual';
+const nav = performance.getEntriesByType('navigation')[0];
+if (nav && nav.type === 'reload' && !location.hash) scrollTo(0, 0);
+
+renderContent();
+initScroll();
+initChrome();
+try { initMusic(); } catch (e) { console.error(e); }
+try { initWalkaround(); } catch (e) { console.error(e); }
+requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add('is-loaded')));
+if (QA) document.documentElement.classList.add('is-qa');

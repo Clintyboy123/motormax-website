@@ -1,0 +1,25 @@
+# macOS / exFAT shadow files
+._*
+.DS_Store
+
+# Source files kept on the Zet drive only (too big for git, and licensed)
+*.glb
+*.exr
+*.ai
+Motormax logo@300x.png
+
+# Blender working copy + raw Cycles renders (regenerate with render/setup_turntable.py, export with render/export_frames.py)
+render/*.blend
+render/*.blend1
+render/frames/
+render/frames_x2/
+render/frames_x3/
+render/test/
+
+# Archived versions: keep the READMEs, not the heavy assets
+archive/**/frames/
+archive/**/*.glb
+
+# local tooling
+.claude/
+__pycache__/
