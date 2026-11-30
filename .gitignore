@@ -20,6 +20,10 @@ render/test/
 archive/**/frames/
 archive/**/*.glb
 
+# Licensed music: never in the public repo. It stays on disk for local/Netlify previews;
+# the GitHub Pages preview streams it from the Netlify preview (see .github/workflows/pages.yml).
+site/assets/audio/
+
 # local tooling
 .claude/
 __pycache__/

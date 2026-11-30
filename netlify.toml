@@ -14,3 +14,11 @@
   for = "/assets/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+
+# The GitHub Pages preview streams the music from here (the track is not in the public repo).
+# CORS lets that page route it through Web Audio for the volume control.
+[[headers]]
+  for = "/assets/audio/*"
+  [headers.values]
+    Access-Control-Allow-Origin = "https://clintyboy123.github.io"
+    Vary = "Origin"

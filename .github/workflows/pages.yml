@@ -1,0 +1,59 @@
+# GitHub Pages preview: https://clintyboy123.github.io/motormax-website/
+#
+# Publishes the static site in site/ as-is. Two changes at build time:
+#   - noindex, so the preview never competes with the real domain in search engines.
+#   - the music: the licensed "Sport Race" track is NOT in this public repo. The preview plays it from the
+#     Netlify preview (motormax-preview.netlify.app), which allows this origin via CORS (netlify.toml), so the
+#     Web Audio volume control still works.
+#
+# One-time setting: Settings → Pages → Build and deployment → Source: "GitHub Actions".
+
+name: Pages preview
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare for Pages
+        run: |
+          cp -R site _site
+          cd _site
+          sed -i 's#<head>#<head>\n  <meta name="robots" content="noindex, nofollow">#' index.html
+          sed -i 's#<audio data-music-audio src="assets/audio/#<audio data-music-audio crossorigin="anonymous" src="https://motormax-preview.netlify.app/assets/audio/#' index.html
+          grep -q 'noindex, nofollow' index.html
+          grep -q 'crossorigin="anonymous" src="https://motormax-preview.netlify.app/assets/audio/' index.html
+          rm -f README.md
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

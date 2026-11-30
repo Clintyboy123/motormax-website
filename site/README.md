@@ -35,6 +35,11 @@ Libraries load from CDNs at pinned versions: lenis 1.1.13, Google Fonts (Archivo
 ## Music
 `assets/audio/sport-race.m4a` ("Sport Race", 1:52, AAC 160 kbps, loops) plays from the dock bottom-left (`js/music.js`). It autoplays where the browser allows; otherwise it starts on the first scroll the browser accepts: on phones the first swipe, on desktop the first click or arrow/space key (browsers never allow sound from mouse-wheel/trackpad scrolling). Until then the dock shows "Tap for music" (phones) or "Click for music" (desktop). Pausing is respected for the rest of the visit; volume is remembered (localStorage). Volume runs through Web Audio so it also works on iPhone.
 
+## Previews
+- Netlify: https://motormax-preview.netlify.app (deploy `site/` with the Netlify CLI; serves the music file and allows the Pages preview to stream it via CORS)
+- GitHub Pages: https://clintyboy123.github.io/motormax-website/ (`.github/workflows/pages.yml`; adds noindex and streams the music from Netlify, because the licensed track is kept out of this public repo)
+- The music file lives only on disk at `site/assets/audio/sport-race.m4a` (gitignored). For launch, host it with the site and remove the noindex header/meta.
+
 ## To confirm with the client
 - Trading hours (shown as `[Trading hours to confirm]`)
 - WhatsApp number, if they want a WhatsApp button
