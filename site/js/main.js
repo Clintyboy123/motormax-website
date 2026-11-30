@@ -164,17 +164,17 @@ function initWalkaround() {
   async function loadAll() {
     const g = ++gen;
     imgs = new Array(FRAMES.count); loaded = new Uint8Array(FRAMES.count);
-    if (!FRAMES.crops) {
-      try { FRAMES.crops = (await (await fetch(`assets/frames/frames.json?v=${FRAMES.version}`)).json()).crops; }
-      catch (e) { FRAMES.crops = []; }
-    }
-    await load(0, g);
+    // crop boxes and the hero frame download side by side (both are also preloaded in <head>)
+    const crops = FRAMES.crops ? Promise.resolve() : fetch(`assets/frames/frames.json?v=${FRAMES.version}`)
+      .then(r => r.json()).then(j => { FRAMES.crops = j.crops; }).catch(() => { FRAMES.crops = []; });
+    await Promise.all([crops, load(0, g)]);
     document.documentElement.classList.add('is-ready');
     const all = Array.from({ length: FRAMES.count }, (_, i) => i);
     const order = [...S, ...[12, 6, 3, 1].flatMap(m => all.filter(i => i % m === 0))].filter((v, i, a) => a.indexOf(v) === i && v !== 0);
     let k = 0;
     const worker = async () => { while (k < order.length && g === gen) { const i = order[k++]; await load(i, g); } };
-    await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+    // 16 at a time: on a distant CDN each request waits on latency, so parallel requests are what make it fast
+    await Promise.all(Array.from({ length: 16 }, worker));
   }
   function nearestLoaded(i) {
     for (let d = 0; d < FRAMES.count; d++) {
