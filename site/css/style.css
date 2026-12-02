@@ -91,11 +91,13 @@ ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
   background: var(--red); color: #fff; border: 1px solid var(--red);
   font-family: var(--f-display); font-stretch: 112%; font-weight: 600; font-size: var(--t-small);
   letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
-  transition: color var(--d-ui) var(--ease), border-color var(--d-ui) var(--ease);
+  transition: color var(--d-ui) var(--ease), border-color var(--d-ui) var(--ease), transform var(--d-ui) var(--ease), background-color 0.4s var(--ease);
+  backface-visibility: hidden; /* keeps the label crisp while it scales */
 }
 .btn__fill { position: absolute; inset: 0; z-index: -1; background: var(--text); transform: translateY(101%); transition: transform var(--d-ui) var(--ease); border-radius: inherit; }
 .btn__label { position: relative; }
-.btn:hover { color: var(--ink); border-color: var(--text); }
+/* once the fill has risen, the button's own background follows it, so no red rim shows at the rounded edge */
+.btn:hover { color: var(--ink); border-color: var(--text); background-color: var(--text); transition-delay: 0s, 0s, 0s, 0.4s; }
 .btn:hover .btn__fill { transform: translateY(0); }
 .btn--ghost { background: transparent; border-color: var(--line); color: var(--text); }
 .btn--small { min-height: 44px; padding: 0 var(--s3); font-size: var(--t-eyebrow); }
@@ -285,6 +287,14 @@ ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
 }
 .to-top.is-on { opacity: 1; transform: none; pointer-events: auto; }
 .to-top:hover { border-color: var(--red); }
+
+/* ---------- buttons zoom in on hover (mouse/trackpad only, so a tap never leaves one stuck zoomed) ---------- */
+.music .music__btn { transition: color var(--d-ui) var(--ease), background-color var(--d-ui) var(--ease), transform var(--d-ui) var(--ease); }
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover, .btn:focus-visible { transform: scale(1.05); }
+  .music .music__btn:hover, .music .music__btn:focus-visible { transform: scale(1.08); }
+  .to-top.is-on:hover, .to-top.is-on:focus-visible { transform: scale(1.08); }
+}
 
 /* ---------- scroll reveals: blur into focus, float up, 4 s ---------- */
 .reveal { opacity: 0; filter: blur(14px); transform: translateY(40px); transition: opacity var(--d-reveal) var(--ease), filter var(--d-reveal) var(--ease), transform var(--d-reveal) var(--ease); }
