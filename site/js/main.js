@@ -1,6 +1,6 @@
 import { SITE, STATIONS, SERVICES } from './content.js';
 import { initMusic } from './music.js?v=3';
-import { initHalftone } from './halftone.js?v=3';
+import { initHalftone } from './halftone.js?v=4';
 
 const QA = new URLSearchParams(location.search).has('qa');
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;

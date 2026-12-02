@@ -14,6 +14,11 @@ export function initHalftone(section, src, { reduced = false } = {}) {
   canvas.className = 'halftone';
   canvas.setAttribute('aria-hidden', 'true');
   section.prepend(canvas);
+  // a marker on the star itself: the assembly plays when the star (not just the section top) is on screen
+  const sentinel = document.createElement('span');
+  sentinel.setAttribute('aria-hidden', 'true');
+  sentinel.style.cssText = 'position:absolute;left:50%;width:1px;height:1px;pointer-events:none;';
+  section.append(sentinel);
   const ctx = canvas.getContext('2d');
 
   // ---------- brightness map ----------
@@ -45,7 +50,7 @@ export function initHalftone(section, src, { reduced = false } = {}) {
     const imgH = imgW / PHOTO_ASPECT;
     const starX = 0.5;
     const starY = H - imgW * 0.19; // star centre this far above the section's bottom edge
-    return { imgW, imgH, ox: starX * W - STAR[0] * imgW, oy: starY - STAR[1] * imgH };
+    return { imgW, imgH, starY, ox: starX * W - STAR[0] * imgW, oy: starY - STAR[1] * imgH };
   }
   function measureMasks() {
     const r0 = section.getBoundingClientRect();
@@ -79,27 +84,32 @@ export function initHalftone(section, src, { reduced = false } = {}) {
       }
     }
     rowShift = new Float32Array(rows);
+    sentinel.style.top = `${Math.round(L.starY)}px`;
     dirty = true;
   }
 
   // ---------- animation ----------
   let visible = false, startedAt = 0, entered = false, raf = 0, dirty = true, rowShift = new Float32Array(0);
-  let glitch = null, nextGlitch = 0;
+  let glitches = [], nextGlitch = 0, measured = false;
   function frame(now) {
     raf = 0;
     if (!visible || !map) return;
     const t = now / 1000;
     const intro = entered ? ease(clamp((now - startedAt) / 4000)) : 0;
-    // occasional glitch: a band of rows slides sideways and eases back (like the reference)
-    if (!reduced && intro >= 1 && now > nextGlitch && !glitch) {
-      glitch = { row: Math.floor(Math.random() * rows), span: 3 + Math.floor(Math.random() * 5), amp: (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 18), t0: now };
+    // glitches: a band of rows slides sideways and eases back, every 1–2.8 s (like the reference)
+    if (!reduced && intro > 0.6 && now > nextGlitch && glitches.length < 2) {
+      glitches.push({ row: Math.floor(Math.random() * rows), span: 2 + Math.floor(Math.random() * 6), amp: (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 22), t0: now });
+      nextGlitch = now + 1000 + Math.random() * 1800;
     }
-    for (let r = 0; r < rows; r++) rowShift[r] = reduced ? 0 : Math.sin(t * 0.6 + r * 0.35) * 1.6;
-    if (glitch) {
-      const k = (now - glitch.t0) / 1400;
-      if (k >= 1) { glitch = null; nextGlitch = now + 3500 + Math.random() * 4000; }
-      else for (let r = glitch.row; r < Math.min(rows, glitch.row + glitch.span); r++) rowShift[r] += glitch.amp * Math.sin(Math.PI * Math.min(1, k * 1.6)) * (1 - k);
-    }
+    // a visible wave drifts through the rows
+    for (let r = 0; r < rows; r++) rowShift[r] = reduced ? 0 : Math.sin(t * 1.5 + r * 0.45) * 3.2;
+    glitches = glitches.filter(g => {
+      const k = (now - g.t0) / 900;
+      if (k >= 1) return false;
+      const off = g.amp * Math.sin(Math.PI * Math.min(1, k * 1.8)) * (1 - k);
+      for (let r = g.row; r < Math.min(rows, g.row + g.span); r++) rowShift[r] += off;
+      return true;
+    });
 
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = '#F2F2F0';
@@ -107,7 +117,7 @@ export function initHalftone(section, src, { reduced = false } = {}) {
     const buckets = [[], [], [], []];
     for (const d of dots) {
       const scatter = (1 - intro) * d.sc;                       // rows start scattered sideways…
-      const grow = intro * (reduced ? 1 : 0.9 + 0.1 * Math.sin(t * 1.3 + d.ph)); // …dots grow in, then shimmer
+      const grow = intro * (reduced ? 1 : 0.72 + 0.28 * Math.sin(t * 2.6 + d.ph)); // …dots grow in, then twinkle
       const s = d.size * grow;
       if (s < 0.25) continue;
       const a = d.a * (0.35 + 0.65 * intro);
@@ -127,12 +137,14 @@ export function initHalftone(section, src, { reduced = false } = {}) {
 
   new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
-    if (visible && !entered && e.intersectionRatio > 0.2) {
-      entered = true; startedAt = performance.now(); nextGlitch = startedAt + 5000;
-      setTimeout(() => { measureMasks(); build(); kick(); }, 4300); // text has finished floating into place
-    }
+    if (visible && !measured) { measured = true; setTimeout(() => { measureMasks(); build(); kick(); }, 4300); } // text has floated into place
     kick();
-  }, { threshold: [0, 0.2, 0.4] }).observe(section);
+  }).observe(section);
+  new IntersectionObserver(([e]) => {
+    if (e.isIntersecting && !entered) { entered = true; startedAt = performance.now(); nextGlitch = startedAt + 2500; }
+    else if (!e.isIntersecting && entered && performance.now() - startedAt > 4000) entered = false; // off screen: replay next time
+    kick();
+  }, { rootMargin: '0px 0px -12% 0px' }).observe(sentinel);
 
   let resizeTimer = 0;
   addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { build(); kick(); }, 150); });
