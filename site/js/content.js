@@ -22,7 +22,7 @@ export const STATIONS = [
   },
   {
     label: 'Side',
-    title: 'Where it meets the road.',
+    title: 'Where <span class="red">it</span> meets the road.', // "it" in Motor Max red
     items: ['Brake systems', 'Services and suspensions'],
   },
   {

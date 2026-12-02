@@ -80,6 +80,7 @@ ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
   font-size: var(--t-h2); line-height: 1.02; letter-spacing: -0.02em; text-transform: uppercase;
 }
 .h2 .accent { display: block; }
+.h2 .red { color: var(--red); } /* a single word in Motor Max red, like "CHECKED." in the hero */
 .lead { font-size: var(--t-lead); line-height: 1.55; color: var(--muted); max-width: 34ch; }
 
 /* ---------- buttons: pill, rising fill ---------- */

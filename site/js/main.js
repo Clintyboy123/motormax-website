@@ -1,4 +1,4 @@
-import { SITE, STATIONS, SERVICES } from './content.js';
+import { SITE, STATIONS, SERVICES } from './content.js?v=2';
 import { initMusic } from './music.js?v=3';
 import { initHalftone } from './halftone.js?v=4';
 
