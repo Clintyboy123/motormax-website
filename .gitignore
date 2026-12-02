@@ -8,6 +8,7 @@
 *.ai
 Motormax logo@300x.png
 Mercedes_Benz_Logo_11.jpg
+photo-*.avif
 
 # Blender working copy + raw Cycles renders (regenerate with render/setup_turntable.py, export with render/export_frames.py)
 render/*.blend

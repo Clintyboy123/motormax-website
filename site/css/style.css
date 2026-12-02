@@ -296,6 +296,13 @@ ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
   .to-top.is-on:hover, .to-top.is-on:focus-visible { transform: scale(1.08); }
 }
 
+/* ---------- dot-matrix grille background (specialists section) ---------- */
+#specialists { overflow: hidden; padding-bottom: calc(var(--section) + 22vw); }
+#specialists > .wrap { position: relative; z-index: 1; }
+.halftone { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+@media (max-width: 1023px) { #specialists { padding-bottom: calc(var(--section) + 34vw); } }
+@media (max-width: 767px) { #specialists { padding-bottom: calc(var(--section) + 52vw); } }
+
 /* ---------- scroll reveals: blur into focus, float up, 4 s ---------- */
 .reveal { opacity: 0; filter: blur(14px); transform: translateY(40px); transition: opacity var(--d-reveal) var(--ease), filter var(--d-reveal) var(--ease), transform var(--d-reveal) var(--ease); }
 .reveal.is-in { opacity: 1; filter: blur(0); transform: none; }

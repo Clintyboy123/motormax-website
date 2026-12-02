@@ -1,5 +1,6 @@
 import { SITE, STATIONS, SERVICES } from './content.js';
 import { initMusic } from './music.js?v=3';
+import { initHalftone } from './halftone.js?v=2';
 
 const QA = new URLSearchParams(location.search).has('qa');
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -407,6 +408,7 @@ renderContent();
 initScroll();
 initChrome();
 try { initMusic(); } catch (e) { console.error(e); }
+try { initHalftone(document.getElementById('specialists'), 'assets/grille-map.webp?v=1', { reduced: REDUCED }); } catch (e) { console.error(e); }
 try { initWalkaround(); } catch (e) { console.error(e); }
 requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add('is-loaded')));
 if (QA) document.documentElement.classList.add('is-qa');
