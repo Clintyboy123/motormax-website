@@ -229,9 +229,6 @@ ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
 
 .grid { display: grid; grid-template-columns: repeat(12, 1fr); column-gap: var(--s3); row-gap: var(--s6); }
 .col-head { grid-column: 1 / span 6; }
-/* Mercedes-Benz marque under the specialists heading: the one place the star appears (never in the header/hero) */
-.marque { margin: var(--s6) 0 0; width: 240px; }
-.marque img { width: 100%; opacity: 0.92; }
 .col-body { grid-column: 8 / span 5; }
 .col-body > .lead { margin-bottom: var(--s5); max-width: 40ch; }
 #visit .col-head { grid-column: 1 / span 5; }
@@ -297,11 +294,11 @@ ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
 }
 
 /* ---------- dot-matrix grille background (specialists section) ---------- */
-#specialists { overflow: hidden; padding-bottom: calc(var(--section) + 22vw); }
+#specialists { overflow: hidden; padding-bottom: calc(var(--section) + 25vw); }
 #specialists > .wrap { position: relative; z-index: 1; }
 .halftone { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
-@media (max-width: 1023px) { #specialists { padding-bottom: calc(var(--section) + 34vw); } }
-@media (max-width: 767px) { #specialists { padding-bottom: calc(var(--section) + 52vw); } }
+@media (max-width: 1023px) { #specialists { padding-bottom: calc(var(--section) + 38vw); } }
+@media (max-width: 767px) { #specialists { padding-bottom: calc(var(--section) + 67vw); } }
 
 /* ---------- scroll reveals: blur into focus, float up, 4 s ---------- */
 .reveal { opacity: 0; filter: blur(14px); transform: translateY(40px); transition: opacity var(--d-reveal) var(--ease), filter var(--d-reveal) var(--ease), transform var(--d-reveal) var(--ease); }
@@ -331,7 +328,6 @@ ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
   .map, #visit .map { aspect-ratio: 1 / 1; }
   .footer__inner { flex-direction: column; text-align: center; gap: var(--s3); }
   .footer__legal { text-align: center; margin-left: auto; margin-right: auto; }
-  .marque { width: 168px; margin: var(--s5) auto 0; }
   .to-top { right: var(--s2); bottom: var(--s2); }
 }
 

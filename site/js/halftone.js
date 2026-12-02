@@ -40,11 +40,10 @@ export function initHalftone(section, src, { reduced = false } = {}) {
   function layout() {
     const phone = W < 768, stacked = W < 1024;
     gap = phone ? 7 : stacked ? 9 : 10; // bold, readable rows like the reference
-    // the star sits on a stage below the content (the section's extra bottom padding in CSS makes the room):
-    // right of centre on desktop with the grille running across, centred on tablet and phone
+    // the star sits centred on a stage below the content (the section's extra bottom padding in CSS makes the room)
     const imgW = phone ? W * 2.3 : stacked ? W * 1.5 : W * 0.95;
     const imgH = imgW / PHOTO_ASPECT;
-    const starX = stacked ? 0.5 : 0.68;
+    const starX = 0.5;
     const starY = H - imgW * 0.19; // star centre this far above the section's bottom edge
     return { imgW, imgH, ox: starX * W - STAR[0] * imgW, oy: starY - STAR[1] * imgH };
   }
