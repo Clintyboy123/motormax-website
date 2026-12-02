@@ -227,6 +227,9 @@ ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
 
 .grid { display: grid; grid-template-columns: repeat(12, 1fr); column-gap: var(--s3); row-gap: var(--s6); }
 .col-head { grid-column: 1 / span 6; }
+/* Mercedes-Benz marque under the specialists heading: the one place the star appears (never in the header/hero) */
+.marque { margin: var(--s6) 0 0; width: 240px; }
+.marque img { width: 100%; opacity: 0.92; }
 .col-body { grid-column: 8 / span 5; }
 .col-body > .lead { margin-bottom: var(--s5); max-width: 40ch; }
 #visit .col-head { grid-column: 1 / span 5; }
@@ -266,6 +269,9 @@ ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
 .footer__inner { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
 .footer__logo { width: 144px; }
 .footer__meta { font-size: var(--t-small); color: var(--muted); }
+.footer__base { margin-top: var(--s4); padding-top: var(--s3); border-top: 1px solid var(--line); }
+.footer__legal { font-size: var(--t-eyebrow); line-height: 1.6; color: var(--muted); max-width: 72ch; }
+.nowrap { white-space: nowrap; }
 .footer__top { font-size: var(--t-small); color: var(--muted); transition: color var(--d-ui) var(--ease); }
 .footer__top:hover { color: var(--text); }
 
@@ -307,6 +313,8 @@ ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
   .contact { margin: var(--s4) 0; }
   .map, #visit .map { aspect-ratio: 1 / 1; }
   .footer__inner { flex-direction: column; text-align: center; gap: var(--s3); }
+  .footer__legal { text-align: center; margin-left: auto; margin-right: auto; }
+  .marque { width: 168px; margin: var(--s5) auto 0; }
   .to-top { right: var(--s2); bottom: var(--s2); }
 }
 
