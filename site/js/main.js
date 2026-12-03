@@ -129,7 +129,7 @@ function buildMap() {
       const t = C[hi] > C[lo] ? (p - C[lo]) / (C[hi] - C[lo]) : 0;
       return F[lo] + (F[hi] - F[lo]) * clamp(t);
     },
-    toScroll(f) { const j = Math.round(f / step); return C[Math.min(n - 1, Math.max(0, j))]; },
+    toScroll(f) { const x = clamp(f / step, 0, n - 1), j = Math.floor(x), k = Math.min(n - 1, j + 1); return C[j] + (C[k] - C[j]) * (x - j); },
   };
 }
 
@@ -144,6 +144,7 @@ function initWalkaround() {
   const map = buildMap();
   if (QA) window.__stopP = S.map(f => map.toScroll(f));
   let W = 0, H = 0, dpr = 1, layout = 'desktop', set = '';
+  let lastF = null; // last drawn frame position, for motion blur
   let p = 0, fd = 0, still = 0, dirty = true, last = performance.now(), visible = true, gen = 0;
 
   /* frames: hero frame first, then the stops, then coarse-to-fine so the turn gets smoother as it loads */
@@ -222,7 +223,17 @@ function initWalkaround() {
       else ctx.drawImage(imgs[n], left, top, w, h);
     };
     ctx.clearRect(0, 0, W, H);
-    if (A >= 0) {
+    const df = lastF === null ? 0 : f - lastF; lastF = f;
+    if (A >= 0 && Math.abs(df) > 1.1 && !REDUCED) {
+      // the car moved more than one frame since the last refresh: blend the frames it passed, like a camera's motion blur
+      const n = Math.min(6, Math.ceil(Math.abs(df))); // up to 6 samples keeps the smear continuous on fast jumps
+      for (let s = 0; s < n; s++) {
+        const idx = nearestLoaded(Math.round(f - df * s / n));
+        if (idx < 0) continue;
+        ctx.globalAlpha = 1 / (s + 1); put(idx); // running average: every sample gets equal weight
+      }
+      ctx.globalAlpha = 1;
+    } else if (A >= 0) {
       ctx.globalAlpha = 1; put(A);
       // short dissolve into the next frame (0.83° away): crisp frames most of the time, never a hard jump
       const tt = smooth(clamp((t - 0.25) / 0.5));
@@ -300,10 +311,27 @@ function initWalkaround() {
       k < 1 ? requestAnimationFrame(tick) : done();
     })(t0);
   }
+  // The car's turn follows CAR_EASE in frame space: noticeable start, 80% there at half time, long gentle settle,
+  // with a peak speed only ~1.9x the average (the house curve peaks at 6x, which skips frames on long turns).
+  const CAR_EASE = bezier(0.25, 0.4, 0.4, 1);
+  function glideCar(i, onDone) {
+    moving = true; startedAt = performance.now();
+    const len = () => hero.offsetHeight - innerHeight;
+    const fFrom = map.toFrame(scrollProgress()), fTo = S[i], t0 = performance.now(), id = ++glideId;
+    const to = y => { if (lenis) lenis.scrollTo(y, { immediate: true, force: true }); else window.scrollTo(0, y); };
+    if (REDUCED || Math.abs(fTo - fFrom) < 0.01) { to(stopY(i)); moving = false; onDone && onDone(); return; }
+    (function tick(now) {
+      if (id !== glideId) return;
+      const k = Math.min(1, (now - t0) / (SNAP.DURATION * 1000));
+      to(hero.offsetTop + len() * map.toScroll(fFrom + (fTo - fFrom) * CAR_EASE(k)));
+      if (k < 1) requestAnimationFrame(tick); else { moving = false; onDone && onDone(); }
+    })(t0);
+  }
   function goTo(i) {
     if (i < 0) return;
-    if (i > N) { glide($('#specialists').getBoundingClientRect().top + scrollY); slide = N; return; } // past the last slide: on to the page
-    slide = i; glide(stopY(i));
+    if (i > N) { glideId++; glide($('#specialists').getBoundingClientRect().top + scrollY); slide = N; return; } // past the last slide: on to the page
+    slide = i;
+    if (inHero()) glideCar(i); else { glideId++; glide(stopY(i)); } // coming back up from below: scroll in first
   }
   // can the next step start? (lets the turn mostly finish, and waits out trackpad momentum)
   const ready = now => !moving || (now - startedAt) / 1000 > SNAP.UNLOCK;
@@ -356,7 +384,7 @@ function initWalkaround() {
     idleTimer = setTimeout(() => {
       if (moving || !inHero()) return;
       const i = nearestSlide();
-      if (Math.abs(scrollY - stopY(i)) > 2) { slide = i; glide(stopY(i)); }
+      if (Math.abs(scrollY - stopY(i)) > 2) { slide = i; glideCar(i); }
     }, SNAP.IDLE);
   }, { passive: true });
 
