@@ -145,6 +145,7 @@ function initWalkaround() {
   if (QA) window.__stopP = S.map(f => map.toScroll(f));
   let W = 0, H = 0, dpr = 1, layout = 'desktop', set = '';
   let lastF = null; // last drawn frame position, for motion blur
+  let driving = false; // a snap glide is steering the car frame by frame: show it as is, no smoothing lag
   let p = 0, fd = 0, still = 0, dirty = true, last = performance.now(), visible = true, gen = 0;
 
   /* frames: hero frame first, then the stops, then coarse-to-fine so the turn gets smoother as it loads */
@@ -262,12 +263,12 @@ function initWalkaround() {
   function frame(now) {
     const dt = Math.min(64, now - last); last = now;
     const target = scrollProgress();
-    const k = REDUCED ? 1 : 1 - Math.pow(1 - FEEL.DAMP, dt / 16.67); // frame-rate independent damping
+    const k = REDUCED || driving ? 1 : 1 - Math.pow(1 - FEEL.DAMP, dt / 16.67); // frame-rate independent damping
     const next = p + (target - p) * k;
     if (Math.abs(next - p) > 1e-6) { p = next; dirty = true; still = 0; } else still += dt;
     // once scrolling has stopped for a moment, settle on the nearest whole frame so the car never rests on a blend
     const fT = still > 120 ? Math.round(map.toFrame(p)) : map.toFrame(p);
-    const nf = fd + (fT - fd) * (REDUCED ? 1 : 1 - Math.pow(1 - 0.22, dt / 16.67));
+    const nf = fd + (fT - fd) * (REDUCED || driving ? 1 : 1 - Math.pow(1 - 0.22, dt / 16.67));
     if (Math.abs(nf - fd) > 1e-4) { fd = nf; dirty = true; } else if (fd !== fT) { fd = fT; dirty = true; }
     if (dirty && visible) {
       const f = fd;
@@ -291,6 +292,8 @@ function initWalkaround() {
 
   /* ---------- slide snapping: one gesture = one angle, so no copy is ever scrolled past ---------- */
   const SNAP = { DURATION: 4, UNLOCK: 0.9, QUIET: 200, SWIPE: 24, IDLE: 220 };
+  // the car's turn per swipe: quicker on touch screens, where people swipe through slides in quick succession
+  const CAR_TIME = matchMedia('(pointer: coarse)').matches ? 2.4 : SNAP.DURATION;
   const stopY = i => hero.offsetTop + (hero.offsetHeight - innerHeight) * map.toScroll(S[i]);
   const heroEnd = () => hero.offsetTop + hero.offsetHeight - innerHeight;
   const inHero = () => scrollY >= hero.offsetTop - 1 && scrollY <= heroEnd() + 1;
@@ -298,7 +301,7 @@ function initWalkaround() {
   const nearestSlide = () => { let b = 0; S.forEach((_, i) => { if (Math.abs(scrollY - stopY(i)) < Math.abs(scrollY - stopY(b))) b = i; }); return b; };
 
   function glide(y, onDone) {
-    moving = true; startedAt = performance.now();
+    driving = false; moving = true; startedAt = performance.now();
     const done = () => { moving = false; onDone && onDone(); };
     if (lenis) { lenis.scrollTo(y, { duration: REDUCED ? 0 : SNAP.DURATION, easing: ease, force: true, onComplete: done }); return; }
     // no Lenis (reduced motion): jump; otherwise run the same 4 s house curve by hand
@@ -320,11 +323,12 @@ function initWalkaround() {
     const fFrom = map.toFrame(scrollProgress()), fTo = S[i], t0 = performance.now(), id = ++glideId;
     const to = y => { if (lenis) lenis.scrollTo(y, { immediate: true, force: true }); else window.scrollTo(0, y); };
     if (REDUCED || Math.abs(fTo - fFrom) < 0.01) { to(stopY(i)); moving = false; onDone && onDone(); return; }
+    driving = true;
     (function tick(now) {
       if (id !== glideId) return;
-      const k = Math.min(1, (now - t0) / (SNAP.DURATION * 1000));
+      const k = Math.min(1, (now - t0) / (CAR_TIME * 1000));
       to(hero.offsetTop + len() * map.toScroll(fFrom + (fTo - fFrom) * CAR_EASE(k)));
-      if (k < 1) requestAnimationFrame(tick); else { moving = false; onDone && onDone(); }
+      if (k < 1) requestAnimationFrame(tick); else { moving = false; driving = false; onDone && onDone(); }
     })(t0);
   }
   function goTo(i) {
