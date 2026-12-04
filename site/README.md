@@ -15,7 +15,9 @@ Open http://localhost:5186 (add `?qa` for screenshot runs).
 ## Files
 - `index.html`: markup
 - `css/style.css`: tokens (colour, type scale, 8-pt spacing, motion curve) and layout
-- `js/content.js`: **all copy**: contact details, the four angles, the 13 services
+- `js/content.js`: **all copy**: contact details, the four angles, the 13 services, the 24 makes (`MAKES`)
+- `assets/team/`: placeholder portraits for the team carousel (`TEAM` in content.js). Replace with real 4:5 portraits (at least 800x1000) and update the names and job titles; the carousel adjusts its length and speed to any number of people
+- `assets/makes/*.png`: official logos of the makes on the workshop's brand board (current marks from the open car-logos-dataset), trimmed and set to one optical size on a 400x240 transparent canvas. To add a make: drop its PNG in, add it to `MAKES`, keep the count a multiple of 12 or the last row of the plate won't fill (6 / 4 / 3 across)
 - `js/main.js`: scroll-driven frame player (`FRAMES.stops` = frame index of each angle, `PLACE` = where the car sits per layout), reveals
 - `assets/frames/lg|sm/0000–0432.webp` + `frames.json`: the rendered turntable, each frame cropped to the car. `lg` = full 1600 px (desktop, 28 MB), `sm` = 45% (phones, 10 MB). Keep the phone set this small: 433 frames at 60% overflowed a phone's image memory and dropped to 30 fps in testing.
 
@@ -42,8 +44,10 @@ Libraries load from CDNs at pinned versions: lenis 1.1.13, Google Fonts (Archivo
 
 ## To confirm with the client
 - Trading hours (shown as `[Trading hours to confirm]`)
-- WhatsApp number, if they want a WhatsApp button
+- WhatsApp number: set `whatsapp` in `js/content.js` and every "Get a free quote" button opens WhatsApp with a quote message (email until then)
 - Licence of the 3D car model (source and whether commercial use is allowed)
 - Licence for the music track "Sport Race" (the download folder looks like Envato Elements: register the licence for this Motor Max project before launch)
+- Team: names, job titles and portrait photos for each person (about 7)
+- Confirm the makes list (taken from the brand board photo, 4 Dec 2026)
 - Any reviews, years in business or photos of the workshop they want added
 

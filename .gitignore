@@ -29,3 +29,6 @@ site/assets/audio/
 # local tooling
 .claude/
 __pycache__/
+
+# Netlify local state
+.netlify/

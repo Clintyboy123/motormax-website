@@ -1,9 +1,17 @@
-import { SITE, STATIONS, SERVICES } from './content.js?v=2';
+import { SITE, STATIONS, SERVICES, MAKES, TEAM } from './content.js?v=5';
 import { initMusic } from './music.js?v=3';
 import { initHalftone } from './halftone.js?v=4';
 
 const QA = new URLSearchParams(location.search).has('qa');
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Data Saver or a 2G/3G connection: load only a third of the car frames (the turn still reads, just less silky)
+const CONN = navigator.connection || {};
+const LITE = !!CONN.saveData || /(^|-)(2g|3g)$/.test(CONN.effectiveType || '');
+// resolves on the visitor's first sign of scrolling (or a link click), which is when the full film is worth fetching
+const scrollIntent = new Promise(res => {
+  const go = () => { ['wheel', 'touchstart', 'keydown', 'scroll', 'pointerdown'].forEach(t => removeEventListener(t, go)); res(); };
+  ['wheel', 'touchstart', 'keydown', 'scroll', 'pointerdown'].forEach(t => addEventListener(t, go, { passive: true }));
+});
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
@@ -38,6 +46,17 @@ function renderContent() {
   $$('[data-email]').forEach(el => (el.textContent = SITE.email));
   $$('[data-email-href]').forEach(el => (el.href = SITE.emailHref));
   $$('[data-facebook]').forEach(el => (el.href = SITE.facebook));
+  // quote buttons: WhatsApp when the client's number is set, otherwise email
+  const wa = SITE.whatsapp && `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(SITE.whatsappText)}`;
+  $$('[data-quote-href]').forEach(el => {
+    el.href = wa || SITE.emailHref;
+    if (wa) { el.target = '_blank'; el.rel = 'noopener'; el.setAttribute('aria-label', 'Get a free quote on WhatsApp'); }
+  });
+  if (wa) {
+    $$('[data-whatsapp-href]').forEach(el => (el.href = wa));
+    $$('[data-whatsapp]').forEach(el => (el.textContent = SITE.whatsapp.replace(/^27/, '0').replace(/(\d{3})(\d{3})(\d{4})/, '$1 $2 $3')));
+    $$('[data-whatsapp-row]').forEach(el => (el.hidden = false));
+  }
   $('[data-address]').innerHTML = SITE.address.join('<br>');
   $('[data-hours]').textContent = SITE.hours;
   $('[data-year]').textContent = `© ${new Date().getFullYear()}`;
@@ -53,7 +72,20 @@ function renderContent() {
   $('[data-services]').innerHTML = SERVICES.map((t, i) => `
     <li class="service reveal"><span class="service__n">${String(i + 1).padStart(2, '0')}</span><span class="service__t">${t}</span></li>`).join('');
 
-  $$('p, li, dd, .h2').forEach(el => { if (!el.closest('.eyebrow')) noWidow(el); });
+  $('[data-makes]').innerHTML = MAKES.map(([file, name], i) => `
+    <li class="make" style="--i:${i}"><img src="assets/makes/${file}.png?v=2" alt="${name}" width="400" height="240" loading="lazy" decoding="async"></li>`).join('');
+
+  // team: the set is drawn twice so the track can loop without a seam; the copy is hidden from screen readers
+  const card = (m, i, copy) => `
+    <li class="member"${copy ? ' aria-hidden="true"' : ''}>
+      <figure>
+        <div class="member__photo"><img src="${m.photo}?v=2" alt="${copy ? '' : `Photo of ${m.name}`}" width="400" height="500" loading="lazy" decoding="async"></div>
+        <figcaption><span class="member__name">${m.name}</span><span class="member__role">${m.role}</span></figcaption>
+      </figure>
+    </li>`;
+  $('[data-team-track]').innerHTML = TEAM.map((m, i) => card(m, i, false)).join('') + TEAM.map((m, i) => card(m, i, true)).join('');
+
+  $$('p, li:not(.make):not(.member), dd, .h2').forEach(el => { if (!el.closest('.eyebrow')) noWidow(el); });
 
   // "every angle." lights up letter by letter (screen readers get the words, not the letters)
   $$('[data-lit]').forEach(el => {
@@ -173,11 +205,22 @@ function initWalkaround() {
     await Promise.all([crops, load(0, g)]);
     document.documentElement.classList.add('is-ready');
     const all = Array.from({ length: FRAMES.count }, (_, i) => i);
-    const order = [...S, ...[12, 6, 3, 1].flatMap(m => all.filter(i => i % m === 0))].filter((v, i, a) => a.indexOf(v) === i && v !== 0);
-    let k = 0;
-    const worker = async () => { while (k < order.length && g === gen) { const i = order[k++]; await load(i, g); } };
-    // 16 at a time: on a distant CDN each request waits on latency, so parallel requests are what make it fast
-    await Promise.all(Array.from({ length: 16 }, worker));
+    const uniq = list => list.filter((v, i, a) => a.indexOf(v) === i && v !== 0);
+    // Phase 1: the stops and every 3rd frame (a third of the data), enough for a smooth turn with the frame dissolve.
+    // Phase 2: the in-between frames, only once the visitor starts scrolling, and never on Data Saver or a slow
+    // connection, so someone who just wants the phone number doesn't pay for the whole film.
+    const coarse = uniq([...S, ...[12, 6, 3].flatMap(m => all.filter(i => i % m === 0))]);
+    const fine = all.filter(i => i % 3 !== 0 && !S.includes(i));
+    const run = async order => {
+      let k = 0;
+      const worker = async () => { while (k < order.length && g === gen) { const i = order[k++]; await load(i, g); } };
+      // 16 at a time: on a distant CDN each request waits on latency, so parallel requests are what make it fast
+      await Promise.all(Array.from({ length: 16 }, worker));
+    };
+    await run(coarse);
+    if (g !== gen || LITE) return;
+    await scrollIntent;
+    if (g === gen) await run(fine);
   }
   function nearestLoaded(i) {
     for (let d = 0; d < FRAMES.count; d++) {
@@ -342,7 +385,9 @@ function initWalkaround() {
   // between the last slide and the next section, the first scroll up glides straight back to the last slide
   const specTop = () => $('#specialists').getBoundingClientRect().top + scrollY;
   const inReentry = () => scrollY > heroEnd() + 1 && scrollY <= specTop() + 1;
-  const owns = dir => inHero() || (dir < 0 && inReentry());
+  // the menu overlay is open: gestures belong to it, not to the walk-around
+  const menuOpen = () => document.documentElement.classList.contains('menu-open');
+  const owns = dir => !menuOpen() && (inHero() || (dir < 0 && inReentry()));
   function step(dir) {
     if (inReentry()) { goTo(N); return; }
     if (!moving) slide = nearestSlide();
@@ -361,7 +406,7 @@ function initWalkaround() {
   // walk-around it is stopped here (capture phase) and never reaches Lenis.
   let touchY = null, touched = false;
   document.addEventListener('touchstart', e => {
-    touchY = inHero() || inReentry() ? e.touches[0].clientY : null; touched = false;
+    touchY = !menuOpen() && (inHero() || inReentry()) ? e.touches[0].clientY : null; touched = false;
     if (touchY !== null) e.stopPropagation();
   }, { capture: true, passive: true });
   document.addEventListener('touchmove', e => {
@@ -398,7 +443,31 @@ function initWalkaround() {
 }
 
 /* ---------- chrome ---------- */
+/* ---------- phone + tablet menu ---------- */
+function initMenu() {
+  const btn = $('[data-menu-btn]'), menu = $('[data-menu]'), root = document.documentElement, nav = $('[data-nav]');
+  if (!btn || !menu) return;
+  const isOpen = () => root.classList.contains('menu-open');
+  const set = open => {
+    root.classList.toggle('menu-open', open);
+    btn.setAttribute('aria-expanded', String(open));
+    btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    menu.setAttribute('aria-hidden', String(!open));
+    menu.inert = !open;
+    // keep keyboard focus inside the menu while it's open
+    ['main', 'footer', '.music', '.to-top'].forEach(s => { const el = $(s); if (el) el.inert = open; });
+    if (open) { nav.classList.remove('is-hidden'); if (lenis) lenis.stop(); menu.querySelector('a').focus({ preventScroll: true }); }
+    else if (lenis) lenis.start();
+  };
+  btn.addEventListener('click', () => set(!isOpen()));
+  // a menu link closes the menu first, then its normal scroll runs
+  $$('a', menu).forEach(a => a.addEventListener('click', () => set(false)));
+  addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) { set(false); btn.focus(); } });
+  matchMedia('(min-width: 1024px)').addEventListener('change', e => { if (e.matches && isOpen()) set(false); });
+}
+
 function initChrome() {
+  initMenu();
   const nav = $('[data-nav]'), toTop = $('[data-totop]'), hero = $('.hero');
   let lastY = scrollY;
   const onScroll = () => {
@@ -431,6 +500,24 @@ function initChrome() {
   });
 }
 
+/* ---------- team carousel: drifts left to right at one steady speed, whatever the screen size ---------- */
+function initTeam() {
+  const track = $('[data-team-track]'); if (!track) return;
+  const SPEED = 36; // px per second: slow enough to read every name as it passes
+  const set = () => track.style.setProperty('--team-dur', `${(track.scrollWidth / 2 / SPEED).toFixed(2)}s`);
+  set();
+  new ResizeObserver(set).observe(track);
+  // run only while the carousel is on screen
+  new IntersectionObserver(([e]) => track.classList.toggle('is-running', e.isIntersecting)).observe(track);
+  // pause / play: moving content needs a way to stop it (touch and keyboard have no hover)
+  const btn = $('[data-team-toggle]');
+  if (btn) btn.addEventListener('click', () => {
+    const paused = track.classList.toggle('is-paused');
+    btn.setAttribute('aria-pressed', String(paused));
+    btn.setAttribute('aria-label', paused ? 'Play the team carousel' : 'Pause the team carousel');
+  });
+}
+
 /* ---------- boot ---------- */
 if (history.scrollRestoration) history.scrollRestoration = 'manual';
 const nav = performance.getEntriesByType('navigation')[0];
@@ -442,5 +529,6 @@ initChrome();
 try { initMusic(); } catch (e) { console.error(e); }
 try { initHalftone(document.getElementById('specialists'), 'assets/grille-map.webp?v=1', { reduced: REDUCED }); } catch (e) { console.error(e); }
 try { initWalkaround(); } catch (e) { console.error(e); }
+try { initTeam(); } catch (e) { console.error(e); }
 requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add('is-loaded')));
 if (QA) document.documentElement.classList.add('is-qa');
