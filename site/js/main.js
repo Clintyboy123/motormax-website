@@ -190,7 +190,7 @@ function initWalkaround() {
     // only Data Saver or 2G skip it (3G is often just high-latency Wi-Fi, and the frames weigh more than the model)
     if (!canvas3d || CONN.saveData || /2g$/.test(CONN.effectiveType || '') || new URLSearchParams(location.search).has('frames')) return false;
     try {
-      const { createCar3D } = await import('./car3d.js?v=1');
+      const { createCar3D } = await import('./car3d.js?v=2');
       const phone = matchMedia('(max-width: 767px), (pointer: coarse)').matches;
       const c = await createCar3D(canvas3d, { phone, reduced: REDUCED });
       c.resize(W, H, window.devicePixelRatio || 1);

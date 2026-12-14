@@ -9,7 +9,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const ASSETS = { car: 'assets/car/motormax-car.glb?v=2', env: 'assets/car/pretoria-gardens-1k.hdr?v=1' };
+const ASSETS = { car: 'assets/car/motormax-car.glb?v=3', env: 'assets/car/pretoria-gardens-1k.hdr?v=1' };
 const DRACO = 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/';
 
 // Camera stops, straight from the Blender rig: [base frame (of 144), car yaw°, camera elevation°, distance, look-at height]
@@ -171,7 +171,9 @@ export async function createCar3D(canvas, { phone = false, reduced = false } = {
   const gltfLoader = new GLTFLoader().setDRACOLoader(draco);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const [gltf, hdr] = await Promise.all([gltfLoader.loadAsync(ASSETS.car), new RGBELoader().loadAsync(ASSETS.env)]);
+  performance.mark('car:loaded');
   const envMap = pmrem.fromEquirectangular(hdr).texture; hdr.dispose(); pmrem.dispose(); draco.dispose();
+  performance.mark('car:env');
   scene.environment = envMap;
   scene.environmentRotation.set(0, HDRI_YAW, 0);
 
@@ -191,9 +193,13 @@ export async function createCar3D(canvas, { phone = false, reduced = false } = {
     }
     o.material = made.get(name);
   });
-  const car = mergeByMaterial(gltf.scene);
+  performance.mark('car:materials');
+  // the export already joins the car into one mesh per material; merge here only if an older, unjoined file turns up
+  let meshCount = 0; gltf.scene.traverse((o) => { if (o.isMesh) meshCount++; });
+  const car = meshCount > 120 ? mergeByMaterial(gltf.scene) : gltf.scene;
+  performance.mark('car:merged');
   carYaw.add(car);
-  gltf.scene.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+  if (car !== gltf.scene) gltf.scene.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
 
   // contact shadow sized from the car's footprint
   const box = new THREE.Box3().setFromObject(car), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
@@ -208,7 +214,8 @@ export async function createCar3D(canvas, { phone = false, reduced = false } = {
 
   // pre-compile every shader so the first scroll never stutters
   camera.position.set(0, 1, 10); camera.lookAt(0, 0.5, 0);
-  renderer.compile(scene, camera);
+  await renderer.compileAsync(scene, camera); // compiles in the background where the browser can (no freeze)
+  performance.mark('car:compiled');
 
   let W = 1, H = 1, dpr = 1;
   let scanStart = -1, shown = 0, shownAt = -1;

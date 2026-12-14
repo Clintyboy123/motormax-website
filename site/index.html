@@ -28,12 +28,12 @@
       if (c && (c.saveData || /2g$/.test(c.effectiveType || ''))) return;
       const add = (rel, href, as) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (as) l.as = as; l.crossOrigin = 'anonymous'; document.head.appendChild(l); };
       add('modulepreload', 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js');
-      add('preload', 'assets/car/motormax-car.glb?v=2', 'fetch');
+      add('preload', 'assets/car/motormax-car.glb?v=3', 'fetch');
       add('preload', 'assets/car/pretoria-gardens-1k.hdr?v=1', 'fetch');
     })();
   </script>
   <script src="https://unpkg.com/lenis@1.1.13/dist/lenis.min.js" defer></script>
-  <script type="module" src="js/main.js?v=41"></script>
+  <script type="module" src="js/main.js?v=42"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>

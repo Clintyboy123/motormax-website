@@ -29,6 +29,18 @@ for o in bpy.data.objects:
     else:
         after += t
 print('TRIS before', before, 'after approx', after)
+# bake the decimation in and join everything into one object: the GLB then holds one primitive per material
+# (~50) instead of 470 meshes, so the browser doesn't have to merge them on the main thread at load
+bpy.ops.object.select_all(action='DESELECT')
+meshes = [o for o in bpy.data.objects if o.type == 'MESH']
+for o in meshes: o.select_set(True)
+bpy.context.view_layer.objects.active = meshes[0]
+bpy.ops.object.make_single_user(object=True, obdata=True)
+bpy.ops.object.convert(target='MESH')
+bpy.ops.object.join()
+joined = bpy.context.view_layer.objects.active
+joined.name = 'MotorMax_Car'
+print('JOINED', joined.name, len(joined.material_slots), 'materials')
 for img in bpy.data.images:
     if img.size[0] > 1024 or img.size[1] > 1024:
         k = 1024 / max(img.size); img.scale(max(1, int(img.size[0] * k)), max(1, int(img.size[1] * k)))
