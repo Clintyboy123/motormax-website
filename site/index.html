@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Instrument+Sans:wght@400..600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=40">
+  <link rel="stylesheet" href="css/style.css?v=42">
   <!-- start the hero's essentials straight away instead of one after another -->
   <link rel="modulepreload" href="js/content.js?v=5">
   <link rel="modulepreload" href="js/music.js?v=3">
@@ -21,10 +21,11 @@
   <!-- real-time car: three.js from a pinned CDN build, the car model and HDRI start downloading straight away -->
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
   <script>
-    /* start the car downloads straight away, except on Data Saver or a slow connection (those keep the light frame set) */
+    /* start the car downloads straight away, except on Data Saver or 2G (those keep the light frame set).
+       Not 3G: Chrome reports "3g" for ordinary Wi-Fi with high latency, and the frames weigh more than the model. */
     (() => {
       const c = navigator.connection;
-      if (c && (c.saveData || /(^|-)(2g|3g)$/.test(c.effectiveType || ''))) return;
+      if (c && (c.saveData || /2g$/.test(c.effectiveType || ''))) return;
       const add = (rel, href, as) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (as) l.as = as; l.crossOrigin = 'anonymous'; document.head.appendChild(l); };
       add('modulepreload', 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js');
       add('preload', 'assets/car/motormax-car.glb?v=2', 'fetch');
@@ -32,7 +33,7 @@
     })();
   </script>
   <script src="https://unpkg.com/lenis@1.1.13/dist/lenis.min.js" defer></script>
-  <script type="module" src="js/main.js?v=39"></script>
+  <script type="module" src="js/main.js?v=41"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -170,7 +171,7 @@
       </div>
     </section>
 
-    <!-- TEAM: an endless carousel drifting left to right -->
+    <!-- TEAM: an endless carousel drifting left to right; drag, swipe or step it, click a card for the profile -->
     <section class="section section--line" id="team">
       <div class="wrap">
         <div class="section__head reveal">
@@ -182,9 +183,15 @@
         <ul class="team__track" data-team-track aria-label="The Motor Max team"></ul>
       </div>
       <div class="wrap team__controls">
-        <button class="team__toggle" type="button" aria-pressed="false" aria-label="Pause the team carousel" data-team-toggle>
+        <button class="team__btn" type="button" aria-label="Previous people" data-team-step="-1">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14.5 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="team__btn team__toggle" type="button" aria-pressed="false" aria-label="Pause the team carousel" data-team-toggle>
           <svg class="team__icon team__icon--pause" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6v12M15 6v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           <svg class="team__icon team__icon--play" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="team__btn" type="button" aria-label="Next people" data-team-step="1">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
       </div>
     </section>
@@ -217,6 +224,31 @@
       </div>
     </section>
   </main>
+
+  <!-- team profile viewer (filled from TEAM in js/content.js) -->
+  <dialog class="person" data-person aria-labelledby="person-name" data-lenis-prevent>
+    <div class="person__scrim" data-person-scrim></div>
+    <div class="person__inner" data-person-body>
+      <figure class="person__photo"><img data-person-img src="" alt="" width="800" height="1000" draggable="false"></figure>
+      <div class="person__info">
+        <p class="eyebrow"><span class="eyebrow__rule"></span>Meet the team <span class="person__count" data-person-count></span></p>
+        <h2 class="person__name" id="person-name" data-person-name></h2>
+        <p class="person__role" data-person-role></p>
+        <p class="person__bio" data-person-bio></p>
+        <div class="person__nav">
+          <button class="team__btn" type="button" aria-label="Previous person" data-person-prev>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14.5 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="team__btn" type="button" aria-label="Next person" data-person-next>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <button class="team__btn person__close" type="button" aria-label="Close profile" data-person-close autofocus>
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+  </dialog>
 
   <footer class="footer">
     <div class="wrap footer__inner">

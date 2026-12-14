@@ -67,13 +67,13 @@ export const SERVICES = [
 // The team carousel. ALL PLACEHOLDERS: swap in real names, job titles and photos
 // (portrait 4:5, at least 800x1000, into assets/team/) when the client sends them.
 export const TEAM = [
-  { name: '[Name Surname]', role: '[Owner]', photo: 'assets/team/placeholder-1.svg' },
-  { name: '[Name Surname]', role: '[Workshop manager]', photo: 'assets/team/placeholder-2.svg' },
-  { name: '[Name Surname]', role: '[Mercedes technician]', photo: 'assets/team/placeholder-3.svg' },
-  { name: '[Name Surname]', role: '[Auto electrician]', photo: 'assets/team/placeholder-4.svg' },
-  { name: '[Name Surname]', role: '[Service advisor]', photo: 'assets/team/placeholder-5.svg' },
-  { name: '[Name Surname]', role: '[Mechanic]', photo: 'assets/team/placeholder-6.svg' },
-  { name: '[Name Surname]', role: '[Apprentice mechanic]', photo: 'assets/team/placeholder-7.svg' },
+  { name: '[Name Surname]', role: '[Owner]', photo: 'assets/team/placeholder-1.svg', bio: '[Short bio to confirm: years at Motor Max, what they specialise in]' },
+  { name: '[Name Surname]', role: '[Workshop manager]', photo: 'assets/team/placeholder-2.svg', bio: '[Short bio to confirm: years at Motor Max, what they specialise in]' },
+  { name: '[Name Surname]', role: '[Mercedes technician]', photo: 'assets/team/placeholder-3.svg', bio: '[Short bio to confirm: years at Motor Max, what they specialise in]' },
+  { name: '[Name Surname]', role: '[Auto electrician]', photo: 'assets/team/placeholder-4.svg', bio: '[Short bio to confirm: years at Motor Max, what they specialise in]' },
+  { name: '[Name Surname]', role: '[Service advisor]', photo: 'assets/team/placeholder-5.svg', bio: '[Short bio to confirm: years at Motor Max, what they specialise in]' },
+  { name: '[Name Surname]', role: '[Mechanic]', photo: 'assets/team/placeholder-6.svg', bio: '[Short bio to confirm: years at Motor Max, what they specialise in]' },
+  { name: '[Name Surname]', role: '[Apprentice mechanic]', photo: 'assets/team/placeholder-7.svg', bio: '[Short bio to confirm: years at Motor Max, what they specialise in]' },
 ];
 
 // Makes Motor Max services, from the brand board in the workshop (photo, 4 Dec 2026), A to Z.

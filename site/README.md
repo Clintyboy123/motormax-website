@@ -4,7 +4,7 @@ Static site, no build step. "Every angle, checked.": the Mercedes S-Class W223 B
 
 **The car is real-time three.js** (`js/car3d.js`): the Brabus GLB, slimmed to 640k triangles and Draco/WebP-compressed (4.9 MB, from 74 MB), lit by the folder's `pretoria_gardens_4k.exr` HDRI (a 1k copy, rotated 240° like the render). The camera follows the exact moves of the Cycles turntable (same lens, angles and distances as `render/setup_turntable.py`), so the composition at every angle is unchanged. The GLB export drops Blender's procedural shaders, so the materials are rebuilt in code from the .blend's own values (`LOOK` in car3d.js), with reflections damped on dark trim and the cabin to stand in for the occlusion Cycles gets for free (`SHADED`). Custom shaders: metallic flakes in the paint, a soft contact shadow, and a red inspection line that sweeps the car front to back each time an angle arrives (4 s, house curve; skipped with reduced motion). Meshes are merged per material at load (~50 draw calls), the pixel ratio is capped (1.5 phone, 2 desktop) and it only renders while something moves. Measured: ready in ~2 s, 60 fps through every glide (also with a 4x slowed CPU at phone size), 6.9 MB in total, and it never needs the frame images.
 
-**Fallback:** until the 3D car is ready, the first rendered frame shows as a poster; the live car blurs in over it. On Data Saver or a 2G/3G connection, without WebGL, or if the model fails to load, the original 433-frame Cycles turntable plays instead, exactly as before (add `?frames` to the URL to see it). Scroll maps to an even turning speed that eases around each angle; tune with `FEEL` in `js/main.js`.
+**Fallback:** until the 3D car is ready, the first rendered frame shows as a poster; the live car blurs in over it. On Data Saver or 2G, without WebGL, or if the model fails to load, the original 433-frame Cycles turntable plays instead, exactly as before (add `?frames` to the URL to see it). Scroll maps to an even turning speed that eases around each angle; tune with `FEEL` in `js/main.js`.
 
 **Slide snapping:** inside the walk-around, one gesture (wheel notch, trackpad flick, swipe, arrow/Page keys, space) glides the car to the next angle over 4 s on the house curve, so no copy is scrolled past. Trackpad momentum is ignored, another step is allowed after 0.9 s, scrolling past the last slide glides on to the Mercedes section, and the first scroll up from there glides back to the last slide. If the page is left between slides (scrollbar drag, reload) it settles on the nearest. Tune with `SNAP` in `js/main.js`.
 
@@ -18,7 +18,7 @@ Open http://localhost:5186 (add `?qa` for screenshot runs).
 - `index.html`: markup
 - `css/style.css`: tokens (colour, type scale, 8-pt spacing, motion curve) and layout
 - `js/content.js`: **all copy**: contact details, the four angles, the 13 services, the 24 makes (`MAKES`)
-- `assets/team/`: placeholder portraits for the team carousel (`TEAM` in content.js). Replace with real 4:5 portraits (at least 800x1000) and update the names and job titles; the carousel adjusts its length and speed to any number of people
+- `assets/team/`: placeholder portraits for the team carousel (`TEAM` in content.js). Replace with real 4:5 portraits (at least 800x1000) and update the names and job titles; the carousel adjusts its length and speed to any number of people. Visitors can drag or swipe it, scroll it sideways on a trackpad, or step it with the arrows; clicking a card opens that person's profile (photo, name, role and `bio`)
 - `assets/makes/*.png`: official logos of the makes on the workshop's brand board (current marks from the open car-logos-dataset), trimmed and set to one optical size on a 400x240 transparent canvas. To add a make: drop its PNG in, add it to `MAKES`, keep the count a multiple of 12 or the last row of the plate won't fill (6 / 4 / 3 across)
 - `js/main.js`: the walk-around (`FRAMES.stops` = turntable frame of each angle, `PLACE` = where the car sits per layout), snapping, panels, reveals
 - `js/car3d.js`: the real-time car (camera rig, materials, shaders)
@@ -51,7 +51,7 @@ Libraries load from CDNs at pinned versions: three.js 0.169.0 and the Draco deco
 - WhatsApp number: set `whatsapp` in `js/content.js` and every "Get a free quote" button opens WhatsApp with a quote message (email until then)
 - Licence of the 3D car model (source and whether commercial use is allowed)
 - Licence for the music track "Sport Race" (the download folder looks like Envato Elements: register the licence for this Motor Max project before launch)
-- Team: names, job titles and portrait photos for each person (about 7)
+- Team: names, job titles, portrait photos and a one- or two-line bio for each person (about 7)
 - Confirm the makes list (taken from the brand board photo, 4 Dec 2026)
 - Any reviews, years in business or photos of the workshop they want added
 

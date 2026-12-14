@@ -1,4 +1,4 @@
-import { SITE, STATIONS, SERVICES, MAKES, TEAM } from './content.js?v=5';
+import { SITE, STATIONS, SERVICES, MAKES, TEAM } from './content.js?v=6';
 import { initMusic } from './music.js?v=3';
 import { initHalftone } from './halftone.js?v=4';
 
@@ -78,10 +78,12 @@ function renderContent() {
   // team: the set is drawn twice so the track can loop without a seam; the copy is hidden from screen readers
   const card = (m, i, copy) => `
     <li class="member"${copy ? ' aria-hidden="true"' : ''}>
-      <figure>
-        <div class="member__photo"><img src="${m.photo}?v=2" alt="${copy ? '' : `Photo of ${m.name}`}" width="400" height="500" loading="lazy" decoding="async"></div>
-        <figcaption><span class="member__name">${m.name}</span><span class="member__role">${m.role}</span></figcaption>
-      </figure>
+      <button class="member__btn" type="button" data-person-open="${i}"${copy ? ' tabindex="-1"' : ''} aria-label="${m.name}, ${m.role}. View profile">
+        <figure>
+          <div class="member__photo"><img src="${m.photo}?v=2" alt="" width="400" height="500" loading="lazy" decoding="async" draggable="false"></div>
+          <figcaption><span class="member__name">${m.name}</span><span class="member__role">${m.role}</span></figcaption>
+        </figure>
+      </button>
     </li>`;
   $('[data-team-track]').innerHTML = TEAM.map((m, i) => card(m, i, false)).join('') + TEAM.map((m, i) => card(m, i, true)).join('');
 
@@ -185,7 +187,8 @@ function initWalkaround() {
   const canvas3d = $('[data-canvas3d]');
   let car3d = null;
   const threeOutcome = (async () => {
-    if (!canvas3d || LITE || new URLSearchParams(location.search).has('frames')) return false;
+    // only Data Saver or 2G skip it (3G is often just high-latency Wi-Fi, and the frames weigh more than the model)
+    if (!canvas3d || CONN.saveData || /2g$/.test(CONN.effectiveType || '') || new URLSearchParams(location.search).has('frames')) return false;
     try {
       const { createCar3D } = await import('./car3d.js?v=1');
       const phone = matchMedia('(max-width: 767px), (pointer: coarse)').matches;
@@ -533,20 +536,164 @@ function initChrome() {
 }
 
 /* ---------- team carousel: drifts left to right at one steady speed, whatever the screen size ---------- */
+/* Team carousel: drifts left to right at one steady speed (the marquee exception to the house curve), and can
+   be dragged or swiped, scrolled sideways on a trackpad (or shift + wheel), or stepped with the arrow buttons.
+   A drag hands its speed back on release and the drift returns smoothly. The set is drawn twice so x wraps
+   without a seam. Clicking a card opens that person's profile (initPeople). */
 function initTeam() {
-  const track = $('[data-team-track]'); if (!track) return;
-  const SPEED = 36; // px per second: slow enough to read every name as it passes
-  const set = () => track.style.setProperty('--team-dur', `${(track.scrollWidth / 2 / SPEED).toFixed(2)}s`);
-  set();
-  new ResizeObserver(set).observe(track);
-  // run only while the carousel is on screen
-  new IntersectionObserver(([e]) => track.classList.toggle('is-running', e.isIntersecting)).observe(track);
-  // pause / play: moving content needs a way to stop it (touch and keyboard have no hover)
+  const team = $('[data-team]'), track = $('[data-team-track]'); if (!team || !track) return null;
+  const SPEED = REDUCED ? 0 : 36; // px per second: slow enough to read every name as it passes
+  let setW = 1, x = 0, v = SPEED, onScreen = false, hover = false, paused = false, focusIn = false, held = false;
+  let glide = null, raf = 0, last = 0;
+  const measure = () => { setW = track.scrollWidth / 2 || 1; x = ((x % setW) + setW) % setW; apply(); };
+  const apply = () => { track.style.transform = `translate3d(${(x - setW).toFixed(2)}px, 0, 0)`; };
+  const cardW = () => { const m = track.querySelector('.member'); return m ? m.getBoundingClientRect().width + parseFloat(getComputedStyle(m).marginRight) : 300; };
+  const glideBy = (d, dur = 1000) => { glide = { from: x, to: x + d, t0: performance.now(), dur }; v = 0; wake(); };
+
+  // drag / swipe
+  let pid = null, sx = 0, sy = 0, lx = 0, lt = 0, vel = 0, dragging = false, swallowClick = false;
+  team.addEventListener('pointerdown', (e) => {
+    if (e.button || pid !== null) return;
+    pid = e.pointerId; sx = lx = e.clientX; sy = e.clientY; lt = e.timeStamp; vel = 0;
+  });
+  team.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== pid) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (!dragging) {
+      if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) { dragging = true; glide = null; team.setPointerCapture(pid); team.classList.add('is-dragging'); }
+      else if (Math.abs(dy) > 10) { pid = null; return; } // a vertical swipe: leave it to the page
+      else return;
+    }
+    const dt = Math.max(1, e.timeStamp - lt) / 1000, step = e.clientX - lx;
+    vel = vel * 0.6 + (step / dt) * 0.4;
+    x += step; lx = e.clientX; lt = e.timeStamp; apply();
+  });
+  const release = (e) => {
+    if (e.pointerId !== pid) return;
+    pid = null;
+    if (!dragging) return;
+    dragging = false; team.classList.remove('is-dragging');
+    v = e.timeStamp - lt > 90 ? 0 : Math.max(-2400, Math.min(2400, vel)); // a flick carries on, a held stop doesn't
+    swallowClick = true; setTimeout(() => { swallowClick = false; }, 0);
+    wake();
+  };
+  team.addEventListener('pointerup', release);
+  team.addEventListener('pointercancel', release);
+  team.addEventListener('click', (e) => { if (swallowClick) { e.preventDefault(); e.stopPropagation(); swallowClick = false; } }, true);
+  // sideways trackpad scroll or shift + wheel
+  team.addEventListener('wheel', (e) => {
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
+    if (!d) return;
+    e.preventDefault(); e.stopPropagation();
+    glide = null; v = 0; x -= d; apply(); wake();
+  }, { passive: false });
+  team.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') hover = true; });
+  team.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hover = false; });
+  // keyboard: a focused card stops the drift and is brought fully into view
+  team.addEventListener('focusin', (e) => {
+    focusIn = true;
+    const r = e.target.getBoundingClientRect(), box = team.getBoundingClientRect(), pad = box.width * 0.1;
+    if (r.left < box.left + pad) glideBy(box.left + pad - r.left);
+    else if (r.right > box.right - pad) glideBy(box.right - pad - r.right);
+  });
+  team.addEventListener('focusout', (e) => { if (!team.contains(e.relatedTarget)) focusIn = false; });
+
+  const frame = (t) => {
+    raf = 0;
+    const dt = Math.min(0.05, (t - (last || t)) / 1000); last = t;
+    if (!dragging) {
+      if (glide) {
+        const k = Math.min(1, (t - glide.t0) / glide.dur);
+        x = glide.from + (glide.to - glide.from) * ease(k);
+        if (k >= 1) glide = null;
+      } else {
+        const target = paused || hover || focusIn || held ? 0 : SPEED;
+        v += (target - v) * (1 - Math.exp(-dt * 3)); // drift returns (and flicks settle) smoothly
+        x += v * dt;
+      }
+      x = ((x % setW) + setW) % setW;
+      apply();
+    }
+    if (onScreen) raf = requestAnimationFrame(frame); else last = 0;
+  };
+  const wake = () => { if (!raf) raf = requestAnimationFrame(frame); };
+
+  measure();
+  new ResizeObserver(measure).observe(track);
+  new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; if (onScreen) wake(); }).observe(team);
+
   const btn = $('[data-team-toggle]');
   if (btn) btn.addEventListener('click', () => {
-    const paused = track.classList.toggle('is-paused');
+    paused = !paused;
     btn.setAttribute('aria-pressed', String(paused));
     btn.setAttribute('aria-label', paused ? 'Play the team carousel' : 'Pause the team carousel');
+  });
+  $$('[data-team-step]').forEach(b => b.addEventListener('click', () => glideBy(-Number(b.dataset.teamStep) * cardW())));
+  return { hold(on) { held = on; wake(); } };
+}
+
+/* Profile viewer: the full photo with the person's name, role and bio, on a solid backdrop. Arrows, swipe and
+   the arrow keys go to the next person; Esc, the close button or a click outside closes it and focus returns. */
+function initPeople(carousel) {
+  const dlg = $('[data-person]'); if (!dlg || !TEAM.length) return;
+  const img = $('[data-person-img]', dlg), name = $('[data-person-name]', dlg), role = $('[data-person-role]', dlg),
+    bio = $('[data-person-bio]', dlg), count = $('[data-person-count]', dlg), body = $('[data-person-body]', dlg);
+  const pad = n => String(n).padStart(2, '0');
+  let idx = 0, opener = null, busy = false;
+  const fill = (i) => {
+    idx = (i + TEAM.length) % TEAM.length;
+    const m = TEAM[idx];
+    img.src = `${m.photo}?v=2`; img.alt = `Photo of ${m.name}`;
+    name.textContent = m.name; role.textContent = m.role; bio.textContent = m.bio || '';
+    count.textContent = `${pad(idx + 1)} / ${pad(TEAM.length)}`;
+    noWidow(bio);
+  };
+  const open = (i, from) => {
+    opener = from; fill(i);
+    dlg.showModal();
+    if (lenis) lenis.stop();
+    if (carousel) carousel.hold(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => dlg.classList.add('is-in')));
+  };
+  const close = () => {
+    if (!dlg.open || dlg.classList.contains('is-closing')) return;
+    dlg.classList.add('is-closing'); dlg.classList.remove('is-in');
+    setTimeout(() => {
+      dlg.classList.remove('is-closing'); dlg.close();
+      if (lenis) lenis.start();
+      if (carousel) carousel.hold(false);
+      if (opener) opener.focus({ preventScroll: true });
+    }, REDUCED ? 0 : 600);
+  };
+  const go = (d) => {
+    if (busy) return; busy = true;
+    body.classList.add('is-swapping');
+    setTimeout(() => { fill(idx + d); body.classList.remove('is-swapping'); setTimeout(() => { busy = false; }, 300); }, REDUCED ? 0 : 450);
+  };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-person-open]');
+    if (!b) return;
+    // a copy card returns focus to its real twin, so focus never lands in hidden content
+    const real = $(`[data-team-track] li:not([aria-hidden]) [data-person-open="${b.dataset.personOpen}"]`) || b;
+    open(Number(b.dataset.personOpen), real);
+  });
+  $('[data-person-close]', dlg).addEventListener('click', close);
+  $('[data-person-prev]', dlg).addEventListener('click', () => go(-1));
+  $('[data-person-next]', dlg).addEventListener('click', () => go(1));
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.hasAttribute('data-person-scrim')) close(); });
+  dlg.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+  });
+  // swipe on the photo
+  let sx = null, sy = 0;
+  const photo = $('.person__photo', dlg);
+  photo.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; });
+  photo.addEventListener('pointerup', (e) => {
+    if (sx === null) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
   });
 }
 
@@ -561,6 +708,6 @@ initChrome();
 try { initMusic(); } catch (e) { console.error(e); }
 try { initHalftone(document.getElementById('specialists'), 'assets/grille-map.webp?v=1', { reduced: REDUCED }); } catch (e) { console.error(e); }
 try { initWalkaround(); } catch (e) { console.error(e); }
-try { initTeam(); } catch (e) { console.error(e); }
+try { initPeople(initTeam()); } catch (e) { console.error(e); }
 requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add('is-loaded')));
 if (QA) document.documentElement.classList.add('is-qa');

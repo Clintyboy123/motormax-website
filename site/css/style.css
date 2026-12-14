@@ -325,21 +325,21 @@ ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
 .makes.is-in .make img { opacity: 1; filter: blur(0); }
 @media (hover: hover) and (pointer: fine) { .make:hover img { transform: scale(1.08); } }
 
-/* team: a full-bleed carousel that drifts left to right forever. The set is drawn twice and the track
-   slides exactly one set's width, so the loop has no seam. A marquee needs one steady speed (linear),
-   the one place the house curve doesn't apply: easing would make it stop and start every loop. */
+/* team: a full-bleed carousel that drifts left to right forever (js: initTeam). The set is drawn twice and
+   the track wraps by exactly one set's width, so the loop has no seam. The drift is one steady speed (linear),
+   the one place the house curve doesn't apply; drags, swipes, trackpad scrolls and the arrow buttons move it
+   by hand. touch-action leaves vertical swipes to the page. */
 .team {
-  overflow: hidden; padding: var(--s1) 0;
+  overflow: hidden; padding: var(--s1) 0; touch-action: pan-y; user-select: none; -webkit-user-select: none;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
           mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
 }
-.team__track { display: flex; width: max-content; animation: team-drift var(--team-dur, 60s) linear infinite; animation-play-state: paused; }
-.team__track.is-running { animation-play-state: running; }
-@keyframes team-drift { from { transform: translate3d(-50%, 0, 0); } to { transform: translate3d(0, 0, 0); } }
-@media (hover: hover) and (pointer: fine) { .team:hover .team__track { animation-play-state: paused; } }
-.team:focus-within .team__track, .team__track.is-paused { animation-play-state: paused; }
-.team__controls { display: flex; justify-content: flex-end; margin-top: var(--s4); }
-.team__toggle {
+@media (hover: hover) and (pointer: fine) { .team { cursor: grab; } }
+.team.is-dragging { cursor: grabbing; }
+.team.is-dragging .member__btn { pointer-events: none; }
+.team__track { display: flex; width: max-content; will-change: transform; }
+.team__controls { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s4); }
+.team__btn {
   width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; padding: 0; cursor: pointer;
   background: transparent; border: 1px solid var(--line); color: var(--text);
   transition: border-color var(--d-ui) var(--ease), transform var(--d-ui) var(--ease);
@@ -347,8 +347,11 @@ ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
 .team__icon { grid-area: 1 / 1; transition: opacity 0.6s var(--ease); }
 .team__icon--play, .team__toggle[aria-pressed="true"] .team__icon--pause { opacity: 0; }
 .team__toggle[aria-pressed="true"] .team__icon--play { opacity: 1; }
-@media (hover: hover) and (pointer: fine) { .team__toggle:hover, .team__toggle:focus-visible { transform: scale(1.08); border-color: var(--red); } }
+@media (hover: hover) and (pointer: fine) { .team__btn:hover, .team__btn:focus-visible { transform: scale(1.08); border-color: var(--red); } }
 @media (max-width: 767px) { .team__controls { justify-content: center; } }
+.member__btn { display: block; width: 100%; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-card); }
+.member__btn:focus-visible { outline: 2px solid var(--red); outline-offset: 4px; }
+.member img { -webkit-user-drag: none; }
 .member { flex: none; width: clamp(220px, 21vw, 300px); margin-right: var(--s3); }
 .member figure { margin: 0; }
 .member__photo {
@@ -357,7 +360,7 @@ ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
 }
 .member__photo img { width: 100%; height: 100%; object-fit: cover; transition: transform 1.2s var(--ease); }
 .member__photo::after { content: ""; position: absolute; inset: 45% 0 0; background: linear-gradient(transparent, rgba(10, 10, 11, 0.92)); pointer-events: none; }
-@media (hover: hover) and (pointer: fine) { .member:hover .member__photo img { transform: scale(1.08); } }
+@media (hover: hover) and (pointer: fine) { .member:hover .member__photo img, .member__btn:focus-visible .member__photo img { transform: scale(1.08); } }
 .member figcaption {
   position: absolute; left: var(--s3); right: var(--s3); bottom: var(--s3); z-index: 1;
   display: flex; flex-direction: column; gap: 4px;
@@ -365,6 +368,63 @@ ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
 .member figure { position: relative; }
 .member__name { font-family: var(--f-display); font-stretch: 125%; font-weight: 700; font-size: var(--t-body); line-height: 1.2; letter-spacing: 0.02em; text-transform: uppercase; text-wrap: balance; }
 .member__role { font-family: var(--f-display); font-stretch: 125%; font-weight: 600; font-size: var(--t-eyebrow); letter-spacing: 0.2em; text-transform: uppercase; color: var(--red-text); text-wrap: balance; }
+
+/* team profile viewer: full photo + name, role and bio on a solid backdrop. Opens 0.6 s, content blurs into
+   focus over 0.9 s, people swap 0.45 s out / 0.9 s in (UI timings). */
+.person {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+  background: var(--ink); color: var(--text); overflow-y: auto; overscroll-behavior: contain;
+  opacity: 0; transition: opacity 0.6s var(--ease);
+}
+.person::backdrop { background: rgba(10, 10, 11, 0.6); }
+.person.is-in { opacity: 1; }
+.person__scrim { position: fixed; inset: 0; }
+.person__inner {
+  position: relative; min-height: 100%; max-width: var(--wrap); margin: 0 auto; padding: var(--s7) var(--gutter);
+  display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--s7); align-items: center;
+  pointer-events: none;
+}
+.person__inner > * { pointer-events: auto; }
+.person__photo {
+  margin: 0; justify-self: end; width: min(100%, calc((100svh - 2 * var(--s7)) * 0.8)); aspect-ratio: 4 / 5;
+  border-radius: var(--radius-card); overflow: hidden; background: var(--ink-2); border: 1px solid var(--line);
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.8); touch-action: pan-y;
+}
+.person__photo img { width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; user-select: none; }
+.person__info { display: flex; flex-direction: column; align-items: flex-start; }
+.person__count { color: var(--muted); }
+.person__name {
+  margin: var(--s3) 0 0; font-family: var(--f-display); font-stretch: 125%; font-weight: 700;
+  font-size: var(--t-h2); line-height: 1.02; letter-spacing: -0.02em; text-transform: uppercase; text-wrap: balance;
+}
+.person__role {
+  margin: var(--s2) 0 0; font-family: var(--f-display); font-stretch: 125%; font-weight: 600;
+  font-size: var(--t-small); letter-spacing: 0.2em; text-transform: uppercase; color: var(--red-text);
+}
+.person__bio { margin: var(--s4) 0 0; max-width: 46ch; font-size: var(--t-lead); line-height: 1.55; color: var(--muted); text-wrap: pretty; }
+.person__nav { display: flex; gap: var(--s2); margin-top: var(--s5); }
+.person__close { position: fixed; top: var(--s3); right: var(--s3); z-index: 2; background: var(--ink); }
+/* blur into focus as it opens, and again on each swap */
+.person__photo, .person__info > * {
+  opacity: 0; filter: blur(14px); transform: translateY(16px);
+  transition: opacity 0.9s var(--ease), filter 0.9s var(--ease), transform 0.9s var(--ease);
+}
+.person.is-in .person__photo, .person.is-in .person__info > * { opacity: 1; filter: blur(0); transform: none; }
+.person.is-in .person__info > :nth-child(2) { transition-delay: 0.06s; }
+.person.is-in .person__info > :nth-child(3) { transition-delay: 0.12s; }
+.person.is-in .person__info > :nth-child(4) { transition-delay: 0.18s; }
+.person.is-in .person__info > :nth-child(5) { transition-delay: 0.24s; }
+.person.is-in .is-swapping .person__photo, .person.is-in .is-swapping .person__info > :not(.person__nav) {
+  opacity: 0; filter: blur(10px); transform: none; transition-duration: 0.45s; transition-delay: 0s;
+}
+@media (max-width: 767px) {
+  .person__inner { grid-template-columns: 1fr; gap: var(--s3); align-content: center; padding: 88px var(--s3) var(--s4); } /* clears the close button (24 + 48 + 16) */
+  .person__photo { justify-self: center; width: min(100%, 320px, calc((100svh - 520px) * 0.8)); min-width: 200px; } /* photo + info + arrows fit one screen */
+  .person__info { align-items: center; text-align: center; }
+  .person__info .eyebrow { justify-content: center; }
+  .person__bio { max-width: 34ch; }
+  .person__nav { margin-top: var(--s4); }
+}
 
 /* contact */
 .contact { margin: var(--s5) 0; }
@@ -525,9 +585,7 @@ ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01s !important; animation-duration: 0.01s !important; transition-delay: 0s !important; }
   .reveal, .make img { opacity: 1; filter: none; transform: none; }
-  /* no drift: the team becomes a row you can swipe or scroll yourself */
-  .team { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
-  .team__track { animation: none; padding-left: var(--gutter); }
-  .member[aria-hidden="true"] { display: none; }
-  .team__controls { display: none; }
+  /* no drift (js sets the speed to 0): the team still drags, swipes and steps by hand, so no pause button */
+  .team__toggle { display: none; }
+  .person__photo, .person__info > * { filter: none !important; transform: none !important; }
 }
