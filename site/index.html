@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Instrument+Sans:wght@400..600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=37">
+  <link rel="stylesheet" href="css/style.css?v=40">
   <!-- start the hero's essentials straight away instead of one after another -->
   <link rel="modulepreload" href="js/content.js?v=5">
   <link rel="modulepreload" href="js/music.js?v=3">
@@ -18,8 +18,21 @@
   <!-- same rule as main.js: the large set only on retina screens or very large ones -->
   <link rel="preload" href="assets/frames/sm/0000.webp?v=7" as="image" media="(max-width: 767px), (max-resolution: 1.49dppx) and (max-width: 1499px), (max-resolution: 1.49dppx) and (max-height: 922px)">
   <link rel="preload" href="assets/frames/lg/0000.webp?v=7" as="image" media="(min-width: 768px) and (min-resolution: 1.5dppx), (min-width: 1500px) and (min-height: 923px)">
+  <!-- real-time car: three.js from a pinned CDN build, the car model and HDRI start downloading straight away -->
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+  <script>
+    /* start the car downloads straight away, except on Data Saver or a slow connection (those keep the light frame set) */
+    (() => {
+      const c = navigator.connection;
+      if (c && (c.saveData || /(^|-)(2g|3g)$/.test(c.effectiveType || ''))) return;
+      const add = (rel, href, as) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (as) l.as = as; l.crossOrigin = 'anonymous'; document.head.appendChild(l); };
+      add('modulepreload', 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js');
+      add('preload', 'assets/car/motormax-car.glb?v=2', 'fetch');
+      add('preload', 'assets/car/pretoria-gardens-1k.hdr?v=1', 'fetch');
+    })();
+  </script>
   <script src="https://unpkg.com/lenis@1.1.13/dist/lenis.min.js" defer></script>
-  <script type="module" src="js/main.js?v=37"></script>
+  <script type="module" src="js/main.js?v=39"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -27,7 +40,7 @@
   <header class="nav" data-nav>
     <div class="wrap nav__inner">
       <a class="nav__logo" href="#top" aria-label="Motor Max Car Clinic, back to top">
-        <img src="assets/logo-white.png?v=34" alt="Motor Max Car Clinic" width="1400" height="466">
+        <img src="assets/logo-white-336.webp?v=35" srcset="assets/logo-white-336.webp?v=35 336w, assets/logo-white-504.webp?v=35 504w" sizes="(max-width: 359px) 112px, (max-width: 767px) 128px, 168px" alt="Motor Max Car Clinic" width="336" height="112">
       </a>
       <nav class="nav__links" aria-label="Main">
         <a href="#walkaround">The walk-around</a>
@@ -70,6 +83,7 @@
       <div class="hero__stage" data-stage>
         <div class="hero__glow" aria-hidden="true"></div>
         <canvas class="hero__canvas" data-canvas aria-hidden="true"></canvas>
+        <canvas class="hero__canvas hero__canvas3d" data-canvas3d aria-hidden="true"></canvas>
 
         <div class="wrap hero__panels">
           <!-- 0: intro -->
@@ -150,7 +164,7 @@
       <div class="wrap">
         <div class="section__head reveal">
           <p class="eyebrow"><span class="eyebrow__rule"></span>Services</p>
-          <h2 class="h2">Everything&nbsp;your car needs, <span class="accent">under one roof.</span></h2>
+          <h2 class="h2">Everything your car needs, <span class="accent">under one roof.</span></h2>
         </div>
         <ol class="services" data-services></ol>
       </div>
@@ -206,7 +220,7 @@
 
   <footer class="footer">
     <div class="wrap footer__inner">
-      <img class="footer__logo" src="assets/logo-white.png?v=34" alt="Motor Max Car Clinic" width="1400" height="466" loading="lazy">
+      <img class="footer__logo" src="assets/logo-white-336.webp?v=35" srcset="assets/logo-white-336.webp?v=35 336w, assets/logo-white-504.webp?v=35 504w" sizes="144px" alt="Motor Max Car Clinic" width="336" height="112" loading="lazy">
       <p class="footer__meta"><span data-year></span> Motor Max Car Clinic · 11 Rink Street, Central, Gqeberha</p>
       <a class="footer__top" href="#top">Back to top</a>
     </div>

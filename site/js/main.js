@@ -85,7 +85,7 @@ function renderContent() {
     </li>`;
   $('[data-team-track]').innerHTML = TEAM.map((m, i) => card(m, i, false)).join('') + TEAM.map((m, i) => card(m, i, true)).join('');
 
-  $$('p, li:not(.make):not(.member), dd, .h2').forEach(el => { if (!el.closest('.eyebrow')) noWidow(el); });
+  $$('p, li:not(.make):not(.member), dd, .h2, .member__name, .member__role').forEach(el => { if (!el.closest('.eyebrow')) noWidow(el); });
 
   // "every angle." lights up letter by letter (screen readers get the words, not the letters)
   $$('[data-lit]').forEach(el => {
@@ -180,6 +180,28 @@ function initWalkaround() {
   let driving = false; // a snap glide is steering the car frame by frame: show it as is, no smoothing lag
   let p = 0, fd = 0, still = 0, dirty = true, last = performance.now(), visible = true, gen = 0;
 
+  /* real-time car (three.js). Until it's ready the hero frame shows as a poster; if WebGL or the model
+     isn't available (or ?frames is in the URL), the Cycles frame sequence below takes over as before. */
+  const canvas3d = $('[data-canvas3d]');
+  let car3d = null;
+  const threeOutcome = (async () => {
+    if (!canvas3d || LITE || new URLSearchParams(location.search).has('frames')) return false;
+    try {
+      const { createCar3D } = await import('./car3d.js?v=1');
+      const phone = matchMedia('(max-width: 767px), (pointer: coarse)').matches;
+      const c = await createCar3D(canvas3d, { phone, reduced: REDUCED });
+      c.resize(W, H, window.devicePixelRatio || 1);
+      car3d = c; dirty = true;
+      if (QA) window.__car3d = c;
+      stage.classList.add('is-3d');
+      car3d.scan(); // the first look: one inspection sweep as the car appears
+      return true;
+    } catch (e) {
+      console.warn('Real-time car unavailable, using the rendered frames.', e);
+      return false;
+    }
+  })();
+
   /* frames: hero frame first, then the stops, then coarse-to-fine so the turn gets smoother as it loads */
   let imgs = new Array(FRAMES.count);
   let loaded = new Uint8Array(FRAMES.count);
@@ -204,6 +226,7 @@ function initWalkaround() {
       .then(r => r.json()).then(j => { FRAMES.crops = j.crops; }).catch(() => { FRAMES.crops = []; });
     await Promise.all([crops, load(0, g)]);
     document.documentElement.classList.add('is-ready');
+    if (await threeOutcome) return; // the real-time car is running: the frames aren't needed
     const all = Array.from({ length: FRAMES.count }, (_, i) => i);
     const uniq = list => list.filter((v, i, a) => a.indexOf(v) === i && v !== 0);
     // Phase 1: the stops and every 3rd frame (a third of the data), enough for a smooth turn with the frame dissolve.
@@ -245,6 +268,7 @@ function initWalkaround() {
     const nextSet = want > 1200 ? 'lg' : 'sm'; // phones (even at 2–3× DPR) stay on the light set
     const forced = QA && new URLSearchParams(location.search).get('set');
     if ((forced || nextSet) !== set) { set = forced || nextSet; loadAll(); }
+    if (car3d) car3d.resize(W, H, window.devicePixelRatio || 1);
     dirty = true;
   }
 
@@ -259,6 +283,10 @@ function initWalkaround() {
     let w = layout === 'phone' ? W * 1.3 : Math.min(W * 0.8, H * 1.3);
     w *= sc; const h = w / 1.6;
     const left = W * (0.5 + x) - w / 2, top = H * y - h / 2, k = w / FRAMES.full[0];
+    if (car3d) {
+      car3d.render(f, { cx: left + w / 2, cy: top + h / 2, w, h });
+      return lerp(STOP_YAW[i], STOP_YAW[i + 1], clamp((f - S[i]) / (S[i + 1] - S[i])));
+    }
     const f0 = Math.floor(f), t = f - f0;
     const A = nearestLoaded(f0), B = Math.min(FRAMES.count - 1, f0 + 1);
     const put = n => {
@@ -299,7 +327,10 @@ function initWalkaround() {
       el.style.transform = `${base} translateY(${y.toFixed(1)}px)`;
       el.classList.toggle('is-on', o > 0.6);
       // lit headings play once the slide has arrived, and reset once it has gone, so they replay on every visit
-      if (o > 0.97) el.classList.add('is-lit'); else if (o < 0.2) el.classList.remove('is-lit');
+      if (o > 0.97) {
+        if (!el.classList.contains('is-lit') && car3d) car3d.scan(); // each angle gets its inspection sweep
+        el.classList.add('is-lit');
+      } else if (o < 0.2) el.classList.remove('is-lit');
     });
   }
 
@@ -310,7 +341,8 @@ function initWalkaround() {
     const next = p + (target - p) * k;
     if (Math.abs(next - p) > 1e-6) { p = next; dirty = true; still = 0; } else still += dt;
     // once scrolling has stopped for a moment, settle on the nearest whole frame so the car never rests on a blend
-    const fT = still > 120 ? Math.round(map.toFrame(p)) : map.toFrame(p);
+    const fT = still > 120 && !car3d ? Math.round(map.toFrame(p)) : map.toFrame(p); // whole frames only matter for the image sequence
+    if (car3d && car3d.busy()) dirty = true;
     const nf = fd + (fT - fd) * (REDUCED || driving ? 1 : 1 - Math.pow(1 - 0.22, dt / 16.67));
     if (Math.abs(nf - fd) > 1e-4) { fd = nf; dirty = true; } else if (fd !== fT) { fd = fT; dirty = true; }
     if (dirty && visible) {
