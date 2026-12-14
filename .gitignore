@@ -4,6 +4,8 @@
 
 # Source files kept on the Zet drive only (too big for git, and licensed)
 *.glb
+# except the slimmed web model the live site needs (Clint approved publishing it, 2026-12-14)
+!site/assets/car/motormax-car.glb
 *.exr
 *.ai
 Motormax logo@300x.png
